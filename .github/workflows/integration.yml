@@ -41,4 +41,5 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands
+          # Beschreibung, Themen und Lizenz braucht HACS nur für die Standardliste, nicht als benutzerdefiniertes Repository
+          ignore: brands topics description license
