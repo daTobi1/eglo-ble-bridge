@@ -93,6 +93,8 @@ async def test_satellites(hass: HomeAssistant, hass_ws_client):
     # a lamp and a bridge without screen are not listed
     ent_reg.async_get_or_create("light", "mqtt", "eglo_bridge_3")
     ent_reg.async_get_or_create("sensor", "mqtt", "eglo_bridge_server_status")
+    # a lamp effect with a "brightness" number is no satellite either
+    ent_reg.async_get_or_create("number", "mqtt", "eglo_bridge_31581_fire_brightness")
 
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "ha_satelliten/satellites"})
