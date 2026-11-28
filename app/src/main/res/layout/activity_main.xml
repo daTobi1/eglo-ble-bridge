@@ -390,6 +390,83 @@
             android:layout_height="wrap_content"
             android:text="Kiosk-Modus beim Start" />
 
+        <TextView
+            style="@android:style/TextAppearance.Material.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Bildschirmhelligkeit" />
+
+        <CheckBox
+            android:id="@+id/autoBrightness"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Helligkeit automatisch nach dem Lichtsensor" />
+
+        <TextView
+            android:id="@+id/luxNow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/brightFixedLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Helligkeit (fest)" />
+
+        <SeekBar
+            android:id="@+id/brightFixed"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="99" />
+
+        <TextView
+            android:id="@+id/brightMinLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Automatik: bei Dunkelheit" />
+
+        <SeekBar
+            android:id="@+id/brightMin"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="49" />
+
+        <TextView
+            android:id="@+id/brightMaxLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Automatik: bei hellem Raum" />
+
+        <SeekBar
+            android:id="@+id/brightMax"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="70" />
+
+        <TextView
+            android:id="@+id/brightFullLuxLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Automatik: volle Helligkeit ab" />
+
+        <SeekBar
+            android:id="@+id/brightFullLux"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="38" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp"
+            android:text="Wirkt sofort. Dieselben Einstellungen gibt es in Home Assistant (Panel „HA Satelliten“) und auf dem Bildschirmschoner." />
+
         <CheckBox
             android:id="@+id/voiceEnabled"
             android:layout_width="wrap_content"

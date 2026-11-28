@@ -8,3 +8,4 @@ captures/
 __pycache__/
 *.egg-info/
 .pytest_cache/
+frontend_test/shots/

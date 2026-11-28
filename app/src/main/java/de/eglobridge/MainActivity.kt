@@ -199,6 +199,7 @@ class MainActivity : Activity() {
         kioskUrl = findViewById(R.id.kioskUrl)
         kioskPin = findViewById(R.id.kioskPin)
         kioskEnabled = findViewById(R.id.kioskEnabled)
+        setupBrightness()
         kioskUrl.setText(cfg.kioskUrl)
         kioskPin.setText(cfg.kioskPin)
         kioskEnabled.isChecked = cfg.kioskEnabled
@@ -525,6 +526,53 @@ class MainActivity : Activity() {
                     .show()
             }
         }.start()
+    }
+
+    /* ---------- Bildschirmhelligkeit (wirkt sofort, ohne Speichern) ---------- */
+
+    private fun setupBrightness() {
+        val auto = findViewById<CheckBox>(R.id.autoBrightness)
+        // Regler: Position <-> Wert
+        data class Slider(val id: Int, val label: Int, val text: String, val unit: String,
+                          val toValue: (Int) -> Int, val toPos: (Int) -> Int, val get: () -> Int, val set: (Int) -> Unit)
+        val sliders = listOf(
+            Slider(R.id.brightFixed, R.id.brightFixedLabel, "Helligkeit (fest)", "%", { it + 1 }, { it - 1 },
+                { cfg.kioskBrightness }, { cfg.kioskBrightness = it }),
+            Slider(R.id.brightMin, R.id.brightMinLabel, "Automatik: bei Dunkelheit", "%", { it + AmbientLight.MIN_PCT_LOW }, { it - AmbientLight.MIN_PCT_LOW },
+                { cfg.autoBrightnessMin }, { cfg.autoBrightnessMin = it }),
+            Slider(R.id.brightMax, R.id.brightMaxLabel, "Automatik: bei hellem Raum", "%", { it + AmbientLight.MAX_PCT_LOW }, { it - AmbientLight.MAX_PCT_LOW },
+                { cfg.autoBrightnessMax }, { cfg.autoBrightnessMax = it }),
+            Slider(R.id.brightFullLux, R.id.brightFullLuxLabel, "Automatik: volle Helligkeit ab", "lx", { AmbientLight.FULL_LUX_LOW + it * 50 }, { (it - AmbientLight.FULL_LUX_LOW) / 50 },
+                { cfg.autoBrightnessFullLux }, { cfg.autoBrightnessFullLux = it }),
+        )
+        val apply = {
+            BridgeService.brightnessChanged?.invoke() ?: KioskControl.changed()
+            KioskControl.ui?.setBrightness(KioskControl.brightness(cfg))
+        }
+        fun showAuto() {
+            auto.isChecked = cfg.kioskAutoBrightness
+            findViewById<SeekBar>(R.id.brightFixed).isEnabled = !cfg.kioskAutoBrightness
+            val lux = BridgeService.lastLux
+            findViewById<TextView>(R.id.luxNow).text = when {
+                !BridgeService.hasLightSensor -> "Dieses Gerät hat keinen Lichtsensor – die Automatik wirkt hier nicht."
+                lux == null -> "Umgebungslicht: noch kein Wert"
+                else -> "Umgebungslicht: ${AmbientLight.format(lux)} lx → ${AmbientLight.brightnessFor(lux, cfg.autoBrightnessMin, cfg.autoBrightnessMax, cfg.autoBrightnessFullLux)} %"
+            }
+        }
+        auto.setOnCheckedChangeListener { _, on -> if (on != cfg.kioskAutoBrightness) { cfg.kioskAutoBrightness = on; apply(); showAuto() } }
+        for (sl in sliders) {
+            val bar = findViewById<SeekBar>(sl.id)
+            val label = findViewById<TextView>(sl.label)
+            fun show(v: Int) { label.text = "${sl.text}: $v ${sl.unit}" }
+            bar.progress = sl.toPos(sl.get()).coerceIn(0, bar.max)
+            show(sl.get())
+            bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) { if (fromUser) show(sl.toValue(p)) }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) { sl.set(sl.toValue(sb.progress)); apply(); showAuto() }
+            })
+        }
+        showAuto()
     }
 
     private fun saveFields() {

@@ -25,6 +25,18 @@ Die Lampen erscheinen in Home Assistant unter *Einstellungen → Geräte & Diens
 
 Der Name des Tablets lässt sich später in Home Assistant (Entität „Name“) oder per MQTT `eglo_bridge/bridge/<id>/config/set` ändern – Gerät und Entitäten in HA bleiben dabei erhalten. Über `config/set` lassen sich außerdem Kiosk, Dashboard-Adresse, PIN, Helligkeit, Medienlautstärke, MQTT- und AwoX-Zugang ändern; `eglo_bridge/bridge/<id>/config` zeigt die aktuellen Einstellungen und Geräteinfos.
 
+## Home-Assistant-Integration „HA Satelliten“
+
+Alles, was die Tablets und Pi-Panels anzeigen, kommt als eine Integration nach Home Assistant – ohne einzelne Dashboard-Ressourcen:
+
+- **Grundriss-Karte mit Editor** (`custom:satelliten-grundriss-card`): Bild des Grundrisses hochladen, Geräte hinzufügen, an die richtige Stelle ziehen (rastet an anderen ein), Anzeige wählen (Symbol, Wert, beides), löschen. Antippen schaltet, langes Drücken öffnet die Details.
+- **Bildschirmschoner** (`custom:satelliten-schoner-card`): Uhr, Wetter mit Stundenvorhersage, Termine heute/morgen, Einkaufsliste, Musik, „Alles aus“, Mondphase, Helligkeitsknopf. Nach einigen Minuten ohne Berührung wechseln die Satelliten von selbst dorthin.
+- **Helligkeit** (`custom:satelliten-helligkeit-card`): Bildschirm, Helligkeit, Automatik nach Umgebungslicht mit Kurve und Lichtsensor-Auswahl – auch im Panel und auf dem Schoner.
+- **Layout-Editor** für bestehende Grundrisse aus `picture-elements`-Karten (Knopf „✥ Layout“ in der Kopfzeile).
+- **Panel „HA Satelliten“** in der Seitenleiste (nur Admins): Satelliten, neues Grundriss-Dashboard per Assistent, Schoner-Einstellungen.
+
+**Installation über HACS:** HACS → Benutzerdefinierte Repositories → dieses Repository als *Integration* hinzufügen → „HA Satelliten“ installieren → Home Assistant neu starten → *Einstellungen → Geräte & Dienste → Integration hinzufügen → HA Satelliten*. Danach im Panel unter „Dashboards“ ein Grundriss-Dashboard anlegen.
+
 ## Sprach-Satellit (Home Assistant Assist)
 
 Die Tablet-App kann sich Home Assistant gegenüber als **ESPHome-Sprachsatellit** ausgeben (wie ein Home Assistant Voice PE). Einschalten in der App: „Sprach-Satellit für Home Assistant“ (oder per MQTT `config/set` mit `{"voice_enabled": true}`).

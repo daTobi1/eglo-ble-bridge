@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HA Satelliten",
+        "description": "Richtet Bildschirmschoner, Grundriss-Karte mit Editor und die Helligkeitssteuerung für Wand-Tablets ein. Die Einstellungen findest du danach in der Seitenleiste unter „HA Satelliten“."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "HA Satelliten ist bereits eingerichtet."
+    }
+  }
+}
