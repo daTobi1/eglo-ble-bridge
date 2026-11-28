@@ -8,7 +8,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "de.hasatelliten.app"
+        applicationId = "de.eglobridge.app"  // bleibt: so kommt „HA Satelliten“ als normales Update auf alte Installationen
         minSdk = 21
         // Target Android 11 on purpose: the bridge is meant for an Android 11 tablet
         // and this keeps BLE/foreground-service permissions simple.

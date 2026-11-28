@@ -23,7 +23,7 @@ Android-App, Raspberry-Pi-Dienst und Home-Assistant-Integration, die alte Tablet
 4. **Standort erlauben** („Immer zulassen“) und **Akku-Optimierung aus**.
 5. **Speichern & Starten**.
 
-> **Umstieg von der EGLO BLE Bridge:** Die App heißt jetzt „HA Satelliten“ und hat eine neue App-ID. Alte App „EGLO Bridge“ deinstallieren, neue APK installieren, MQTT-Zugang eintragen und starten. Beim ersten Verbinden übernimmt die neue App automatisch MQTT-ID, Namen und Dashboard-Einstellungen der alten App auf demselben Tablet (erkannt an IP-Adresse und Modell) – Geräte, Entitäten und Verlauf in HA bleiben erhalten. Die MQTT-Topics beginnen jetzt mit `ha_satelliten/`.
+> **Umstieg von der EGLO BLE Bridge:** einfach das App-Update installieren (in HA „App-Update“ → Installieren oder in der App „Update installieren“). Die App heißt danach „HA Satelliten“, Einstellungen, Geräte und Entitäten bleiben; die MQTT-Topics beginnen jetzt mit `ha_satelliten/`.
 
 Die Lampen erscheinen in Home Assistant unter *Einstellungen → Geräte & Dienste → MQTT*.
 
