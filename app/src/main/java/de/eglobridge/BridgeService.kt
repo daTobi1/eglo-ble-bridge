@@ -7,6 +7,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
@@ -129,6 +133,7 @@ class BridgeService : Service(), MeshListener {
             it.onServiceCommand = { cmd -> handler.post { onServiceCommand(cmd) } }
             it.onConfigSet = { json -> handler.post { onConfigSet(json) } }
             it.deviceInfo = { DeviceInfo.collect(this) }
+            it.hasLightSensor = { lightSensor != null }
             if (cfg.mcpEnabled) mcp.start()
             it.hasMicPermission = {
                 Build.VERSION.SDK_INT < 23 ||
@@ -145,6 +150,69 @@ class BridgeService : Service(), MeshListener {
         handler.postDelayed(updateCheck, 30 * 1000L)
         handler.removeCallbacks(batteryCheck)
         handler.postDelayed(batteryCheck, 5000L)
+        startLightSensor()
+    }
+
+    // Ambient light sensor -> Home Assistant ("Umgebungslicht"). The screen is never really off in
+    // kiosk mode (only black + brightness 0), so the sensor keeps delivering day and night.
+    private val sensorManager by lazy { getSystemService(Context.SENSOR_SERVICE) as SensorManager }
+    private val lightSensor: Sensor? by lazy {
+        try { sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT) } catch (_: Throwable) { null }
+    }
+    private var lightFilter = AmbientLight.Filter()
+    private var lightRaw = Float.NaN
+    private var lightListening = false
+
+    private fun onLight(lux: Float) {
+        lightFilter.add(lux, SystemClock.elapsedRealtime())?.let { mqtt?.publishIlluminance(it) }
+    }
+
+    private val lightListener = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            val lux = e.values.firstOrNull() ?: return
+            lightRaw = lux
+            onLight(lux)
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) { }
+    }
+
+    // The sensor only reports changes; feeding the last value again lets the smoothing settle.
+    private val lightTick = object : Runnable {
+        override fun run() {
+            if (!lightRaw.isNaN()) onLight(lightRaw)
+            handler.postDelayed(this, AmbientLight.TICK_MS)
+        }
+    }
+
+    private fun startLightSensor() {
+        val sensor = lightSensor
+        if (sensor == null) {
+            BridgeLog.i("Kein Lichtsensor vorhanden – „Umgebungslicht“ wird nicht gemeldet")
+            return
+        }
+        lightFilter = AmbientLight.Filter()
+        lightRaw = Float.NaN
+        try {
+            // events arrive on the bridge thread, like everything else that talks to MQTT
+            lightListening = sensorManager.registerListener(
+                lightListener, sensor, SensorManager.SENSOR_DELAY_NORMAL, handler
+            )
+        } catch (t: Throwable) {
+            BridgeLog.e("Lichtsensor lässt sich nicht öffnen", t)
+        }
+        if (lightListening) {
+            BridgeLog.i("Lichtsensor aktiv: ${sensor.name}")
+            handler.removeCallbacks(lightTick)
+            handler.postDelayed(lightTick, AmbientLight.TICK_MS)
+        }
+    }
+
+    private fun stopLightSensor() {
+        handler.removeCallbacks(lightTick)
+        if (lightListening) {
+            try { sensorManager.unregisterListener(lightListener) } catch (_: Throwable) { }
+            lightListening = false
+        }
     }
 
     private val batteryCheck = object : Runnable {
@@ -172,6 +240,7 @@ class BridgeService : Service(), MeshListener {
         BridgeLog.listeners.remove(logListener)
         handler.removeCallbacks(updateCheck)
         handler.removeCallbacks(batteryCheck)
+        stopLightSensor()
         controller = null
         hub = null
         lights?.shutdown()
