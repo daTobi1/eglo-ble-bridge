@@ -136,7 +136,7 @@ import { brightnessFor, currentDashboard, dashboardEntry, loadSatellites, loadSe
 .sun{position:absolute;left:392px;width:130px;height:130px;border-radius:50%;box-shadow:0 0 0 36px rgba(255,217,122,.16),0 0 0 82px rgba(255,217,122,.08);animation:glow 9s ease-in-out infinite}
 .moon{position:absolute;left:500px;top:372px;width:58px;height:58px;border-radius:50%;box-shadow:0 0 0 9px rgba(233,237,245,.05),0 0 28px 4px rgba(233,237,245,.08)}
 .moon svg{display:block}
-.moonlbl{position:absolute;left:300px;top:384px;width:186px;text-align:right;font-size:13px;line-height:1.35;color:#c6cfe0}
+.moonlbl{position:absolute;left:300px;top:384px;width:186px;line-height:18px;text-align:right;font-size:13px;line-height:1.35;color:#c6cfe0}
 button{appearance:none;-webkit-appearance:none;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;margin:0;padding:0}
 button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
 .left{position:absolute;left:56px;top:52px;width:520px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
@@ -264,6 +264,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       if (!this._built) this._build();
       this._onResize = () => this._fit();
       window.addEventListener('resize', this._onResize);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this._placeMoon());
       this._onVis = () => this.$.root.classList.toggle('paused', document.hidden);
       document.addEventListener('visibilitychange', this._onVis);
       this._fit();
@@ -302,7 +303,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
     <div class="date" id="date"></div>
     <div class="clock" id="clock"></div>
     <div class="wrow"><span id="wicon"></span><div class="temp" id="temp"></div><div class="wtext" id="wtext"></div></div>
-    <div class="hint">Tippen auf den Himmel: Grundriss</div>
+    <div class="hint" id="hint">Tippen auf den Himmel: Grundriss</div>
    </div>
    <button class="bright" id="bright" type="button" aria-label="Helligkeit">
     <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
@@ -375,6 +376,51 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       if (!this.$) return;
       const s = Math.min(window.innerWidth / W, window.innerHeight / H);
       this.$.stage.style.transform = `scale(${s})`;
+      this._placeMoon();
+    }
+
+    /*
+     * The moon goes where the sky is free: between the weather hint and the forecast box (their
+     * heights depend on fonts, forecast and text), else beside the weather row, else next to the
+     * clock. Measured in stage pixels, with room for the gentle drift of the content.
+     */
+    _placeMoon() {
+      if (!this.$) return;
+      const m = this.$.sky.querySelector('.moon');
+      if (!m) return;
+      const lbl = this.$.sky.querySelector('.moonlbl');
+      const st = this.$.stage.getBoundingClientRect();
+      const k = st.width / W;
+      if (!k) return;
+      const R = (el) => { const r = el.getBoundingClientRect(); return { l: (r.left - st.left) / k, t: (r.top - st.top) / k, r: (r.right - st.left) / k, b: (r.bottom - st.top) / k }; };
+      const RIGHT = 560, PAD = 8;
+      const hint = R(this.$.hint), hours = R(this.$.hours), wt = R(this.$.wtext), clock = R(this.$.clock);
+      const put = (size, top, left, label) => {
+        m.style.width = m.style.height = size + 'px';
+        m.style.top = Math.round(top) + 'px';
+        m.style.left = Math.round(left) + 'px';
+        const svg = m.querySelector('svg');
+        if (svg) { svg.setAttribute('width', size); svg.setAttribute('height', size); }
+        if (!lbl) return;
+        lbl.style.display = label ? '' : 'none';
+        if (label) { lbl.style.left = Math.round(left - 14 - 186) + 'px'; lbl.style.top = Math.round(top + size / 2 - 18) + 'px'; }
+      };
+      const gap = hours.t - hint.b - 2 * PAD;
+      if (gap >= 40) {
+        const size = Math.min(58, gap);
+        const top = hint.b + PAD + (gap - size) / 2;
+        // label left of the moon, only if it stays clear of the hint text and the box
+        const labelOk = top + size / 2 - 18 > hint.b + 2 && top + size / 2 + 18 < hours.t - 4;
+        put(size, top, RIGHT - size, labelOk);
+        return;
+      }
+      if (RIGHT - wt.r >= 64) {
+        const size = Math.min(58, RIGHT - wt.r - 20);
+        put(size, (wt.t + wt.b) / 2 - size / 2, RIGHT - size, false);
+        return;
+      }
+      const size = Math.max(36, Math.min(58, 606 - clock.r - 16));
+      put(size, clock.t + 20, Math.min(606 - size, clock.r + 8), false);
     }
 
     /* ---------- Daten ---------- */
@@ -510,6 +556,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       if (kind === 'snow') { for (let i = 0; i < 36; i++) { const s = (3 + rnd(i, 11) * 5).toFixed(1); h += `<div class="sn" style="left:${(rnd(i, 12) * 100).toFixed(1)}%;width:${s}px;height:${s}px;animation-duration:${(7 + rnd(i, 13) * 8).toFixed(1)}s;animation-delay:-${(rnd(i, 14) * 14).toFixed(1)}s;opacity:${(0.5 + rnd(i, 15) * 0.5).toFixed(2)}"></div>`; } }
       if (storm && !night) h += '<div class="flash"></div>';
       this.$.sky.innerHTML = h;
+      this._placeMoon();
       this.$.root.style.background = SKY[t];
       const darkInk = t === 'Tag' && clear && !overcast;
       this.$.left.style.color = darkInk ? '#0c2238' : '#ffffff';
@@ -538,6 +585,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       this.$.wicon.innerHTML = iconSvg(kind, dark, 68);
       this.$.temp.textContent = isNaN(t) ? '–' : Math.round(t) + '°';
       this.$.wtext.textContent = text;
+      this._placeMoon();
     }
 
     _nextHours() {
@@ -561,6 +609,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       this.$.hlbl.textContent = `Die nächsten ${next.length} Stunden`;
       this.$.hgrid.innerHTML = next.map((x, i) => `<div class="hcol"><div class="h${x.hour === 0 && i > 0 ? ' day' : ''}">${x.hour} Uhr</div>${iconSvg(x.kind, this._isDark(x.hour), dense ? 32 : 44)}<div class="t">${isNaN(Number(x.temp)) ? '–' : Math.round(x.temp) + '°'}</div><div class="mm${x.mm > 0 ? ' wet' : ''}">${num(x.mm)} mm</div></div>`).join('');
       const total = next.reduce((a, b) => a + b.mm, 0);
+      requestAnimationFrame(() => this._placeMoon());
       this.$.hnote.textContent = total > 0 ? `Zusammen ${num(total)} mm Niederschlag bis ${next[next.length - 1].hour} Uhr` : `Kein Niederschlag bis ${next[next.length - 1].hour} Uhr`;
     }
 
