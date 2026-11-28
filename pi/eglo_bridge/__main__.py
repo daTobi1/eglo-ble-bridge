@@ -48,7 +48,7 @@ class Bridge:
         if not cfg.is_complete:
             log.e(f"Konfiguration unvollständig ({self.config_path}) – bitte „eglo-bridge setup“ ausführen")
             return False
-        log.i(f"EGLO Bridge {__version__} (Linux) gestartet")
+        log.i(f"HA Satellit {__version__} (Linux) gestartet")
         log.verbose = cfg.debugLog
         from . import connection
         connection.BACKEND = "bluez" if cfg.bleBackend == "bluez" else "att"
@@ -286,7 +286,7 @@ class Bridge:
         from . import updater
         if not updater.updater_installed():
             log.e("Update aus Home Assistant ist auf diesem Pi noch nicht eingerichtet – einmal per SSH "
-                  "„sudo ./install.sh update“ im Ordner eglo-ble-bridge/pi ausführen")
+                  "„sudo ./install.sh update“ im Ordner ha-satelliten/pi ausführen")
             return
         try:
             updater.request_update(self.config_path.parent)
@@ -365,7 +365,7 @@ def _ask(prompt: str, default: str = "", secret: bool = False) -> str:
 
 def _setup(path: Path) -> int:
     cfg = Config.load(path)
-    print(f"EGLO Bridge {__version__} – Einrichtung ({path})\n")
+    print(f"HA Satellit {__version__} – Einrichtung ({path})\n")
     cfg.bridgeName = _ask("Name dieser Bridge in Home Assistant (eindeutig!)", cfg.bridgeName)
     cfg.mqttHost = _ask("MQTT-Broker (IP von Home Assistant)", cfg.mqttHost)
     cfg.mqttPort = int(_ask("MQTT-Port", str(cfg.mqttPort)))

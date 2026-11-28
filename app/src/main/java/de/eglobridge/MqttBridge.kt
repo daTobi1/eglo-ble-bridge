@@ -32,7 +32,7 @@ class MqttBridge(
     val bridgeName: String
 ) {
     companion object {
-        const val BASE = "eglo_bridge"
+        const val BASE = "ha_satelliten"
         const val MUSIC = "$BASE/music"
         const val MUSIC_SET = "$BASE/music/set"
         const val MUSIC_FRAME = "$BASE/music/frame"
@@ -67,7 +67,7 @@ class MqttBridge(
 
         /** True if a broker accepts these credentials (blocking, a few seconds at most). */
         fun testConnection(host: String, port: Int, user: String, password: String): Boolean = try {
-            val c = MqttAsyncClient("tcp://$host:$port", "eglo-bridge-test-" + System.currentTimeMillis() % 100000, MemoryPersistence())
+            val c = MqttAsyncClient("tcp://$host:$port", "ha-satellit-test-" + System.currentTimeMillis() % 100000, MemoryPersistence())
             val opts = MqttConnectOptions().apply {
                 isCleanSession = true
                 connectionTimeout = 8
@@ -267,7 +267,7 @@ class MqttBridge(
         if (!running) return
         val uri = "tcp://${cfg.mqttHost}:${cfg.mqttPort}"
         try {
-            val c = MqttAsyncClient(uri, "eglo-bridge-$bridgeId-" + System.currentTimeMillis() % 100000, MemoryPersistence())
+            val c = MqttAsyncClient(uri, "ha-satellit-$bridgeId-" + System.currentTimeMillis() % 100000, MemoryPersistence())
             client = c
             c.setCallback(object : MqttCallbackExtended {
                 override fun connectComplete(reconnect: Boolean, serverURI: String) {
@@ -372,8 +372,8 @@ class MqttBridge(
     private val bridgeDevice: JSONObject
         get() = JSONObject()
             .put("identifiers", JSONArray().put("eglo_bridge_$bridgeId"))
-            .put("name", "EGLO Bridge $bridgeName")
-            .put("manufacturer", "eglo-ble-bridge")
+            .put("name", "HA Satellit $bridgeName")
+            .put("manufacturer", "HA Satelliten")
             .put("model", "Android-Tablet")
             .put("sw_version", version)
 
@@ -381,7 +381,7 @@ class MqttBridge(
         get() = JSONObject()
             .put("identifiers", JSONArray().put("eglo_bridge_global"))
             .put("name", "EGLO Musik & Effekte")
-            .put("manufacturer", "eglo-ble-bridge")
+            .put("manufacturer", "HA Satelliten")
             .put("model", "Gemeinsame Steuerung")
 
     private fun colorModes(d: MeshDevice): JSONArray {
@@ -1157,8 +1157,8 @@ class MqttBridge(
         val o = JSONObject()
             .put("installed_version", version)
             .put("latest_version", latest?.versionName ?: version)
-            .put("title", "EGLO Bridge App")
-            .put("release_url", "https://github.com/daTobi1/eglo-ble-bridge/releases/tag/latest")
+            .put("title", "HA Satelliten App")
+            .put("release_url", "https://github.com/daTobi1/ha-satelliten/releases/tag/latest")
             .put("in_progress", inProgress)
         latest?.notes?.takeIf { it.isNotBlank() }?.let { o.put("release_summary", it.take(255)) }
         publish(updateTopic, o.toString(), retain = true)
@@ -1328,7 +1328,7 @@ class MqttBridge(
         }
 
         val parts = topic.split('/')
-        // eglo_bridge/bridge/<bid>/status|info
+        // ha_satelliten/bridge/<bid>/status|info
         if (parts.size == 4 && parts[1] == "bridge") {
             val bid = parts[2]
             val b = bridges.getOrPut(bid) { BridgeInfo(bid, false) }

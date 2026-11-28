@@ -8,7 +8,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "de.eglobridge.app"
+        applicationId = "de.hasatelliten.app"
         minSdk = 21
         // Target Android 11 on purpose: the bridge is meant for an Android 11 tablet
         // and this keeps BLE/foreground-service permissions simple.

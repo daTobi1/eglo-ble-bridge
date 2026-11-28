@@ -12,8 +12,8 @@ import re
 import urllib.request
 from pathlib import Path
 
-LATEST_URL = "https://raw.githubusercontent.com/daTobi1/eglo-ble-bridge/main/pi/eglo_bridge/__init__.py"
-RELEASE_URL = "https://github.com/daTobi1/eglo-ble-bridge/commits/main/pi"
+LATEST_URL = "https://raw.githubusercontent.com/daTobi1/ha-satelliten/main/pi/eglo_bridge/__init__.py"
+RELEASE_URL = "https://github.com/daTobi1/ha-satelliten/commits/main/pi"
 PATH_UNIT = Path("/etc/systemd/system/eglo-bridge-update.path")
 REQUEST_NAME = "update-request"
 
@@ -40,7 +40,7 @@ def is_newer(latest: str | None, current: str) -> bool:
 
 def fetch_latest(timeout: float = 15.0) -> str | None:
     """Version of the Pi bridge on GitHub (main), None if GitHub cannot be reached."""
-    req = urllib.request.Request(LATEST_URL, headers={"User-Agent": "eglo-ble-bridge-pi"})
+    req = urllib.request.Request(LATEST_URL, headers={"User-Agent": "ha-satelliten-pi"})
     with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - fixed https URL
         return parse_version_file(r.read(65536).decode("utf-8", "replace"))
 

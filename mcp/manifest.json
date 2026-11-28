@@ -1,12 +1,12 @@
 {
   "manifest_version": "0.3",
-  "name": "eglo-bridge",
-  "display_name": "EGLO BLE Bridge",
+  "name": "ha-satelliten",
+  "display_name": "HA Satelliten",
   "version": "2.0.0",
   "description": "Steuert EGLO-Lampen und richtet die EGLO-BLE-Bridges ein – über den MCP-Zugang der Bridge selbst.",
   "long_description": "Leitet Claude an den MCP-Zugang einer EGLO-BLE-Bridge (Tablet oder Raspberry Pi, Port 8765) weiter. Die Bridge arbeitet mit ihrer eigenen MQTT-Verbindung – hier werden keine Zugangsdaten gebraucht.",
-  "author": { "name": "daTobi1", "url": "https://github.com/daTobi1/eglo-ble-bridge" },
-  "repository": { "type": "git", "url": "https://github.com/daTobi1/eglo-ble-bridge" },
+  "author": { "name": "daTobi1", "url": "https://github.com/daTobi1/ha-satelliten" },
+  "repository": { "type": "git", "url": "https://github.com/daTobi1/ha-satelliten" },
   "license": "MIT",
   "server": {
     "type": "node",

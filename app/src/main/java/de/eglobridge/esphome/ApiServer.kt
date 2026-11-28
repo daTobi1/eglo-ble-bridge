@@ -22,7 +22,7 @@ data class DeviceIdentity(
     /** App version (shown as firmware version in Home Assistant). */
     val projectVersion: String,
     /** Home Assistant splits this at the dot into manufacturer and model. */
-    val projectName: String = "EGLO Bridge.Sprach-Satellit",
+    val projectName: String = "HA Satellit.Sprach-Satellit",
     /** ESPHome-style version; Home Assistant parses it, so keep the YYYY.M.P format. */
     val esphomeVersion: String = "2026.11.0",
     val suggestedArea: String = "",
@@ -83,7 +83,7 @@ class ApiServer(
         const val DEFAULT_PORT = 6053
         const val API_MAJOR = 1
         const val API_MINOR = 13
-        const val SERVER_INFO = "eglo-ble-bridge (ESPHome API)"
+        const val SERVER_INFO = "ha-satelliten (ESPHome API)"
 
         const val MEDIA_PLAYER_OBJECT_ID = "media_player"
         const val MUTE_OBJECT_ID = "mute"

@@ -65,7 +65,7 @@ class HA:
         self.c = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="ha-test")
         self.c.on_message = lambda _c, _u, m: self.msgs.__setitem__(m.topic, m.payload.decode())
         self.c.connect("127.0.0.1", port)
-        self.c.subscribe([("homeassistant/#", 0), ("eglo_bridge/#", 0)])
+        self.c.subscribe([("homeassistant/#", 0), ("ha_satelliten/#", 0)])
         self.c.loop_start()
 
     def pub(self, topic: str, payload: str, retain: bool = False) -> None:
@@ -115,79 +115,79 @@ def test_bridge_end_to_end(broker, tmp_path, monkeypatch):
             # discovery + availability as Home Assistant expects them
             await _wait(lambda: "homeassistant/light/eglo_bridge_3/config" in ha.msgs)
             disc = json.loads(ha.msgs["homeassistant/light/eglo_bridge_3/config"])
-            assert disc["command_topic"] == "eglo_bridge/light/3/set"
+            assert disc["command_topic"] == "ha_satelliten/light/3/set"
             assert "rgb" in disc["supported_color_modes"]
-            assert ha.msgs["eglo_bridge/bridge/pi_kueche/status"] == "online"
-            info = json.loads(ha.msgs["eglo_bridge/bridge/pi_kueche/info"])
+            assert ha.msgs["ha_satelliten/bridge/pi_kueche/status"] == "online"
+            info = json.loads(ha.msgs["ha_satelliten/bridge/pi_kueche/info"])
             assert info["name"] == "Pi Küche" and info["platform"] == "linux"
             assert "homeassistant/sensor/eglo_bridge_pi_kueche_state/config" in ha.msgs
 
             # lamp connected via BLE -> owned by the Pi -> online with state
-            await _wait(lambda: ha.msgs.get("eglo_bridge/light/3/availability") == "online")
-            assert int(ha.msgs["eglo_bridge/light/3/link/pi_kueche"]) >= 200
-            await _wait(lambda: "eglo_bridge/light/3/state" in ha.msgs)
+            await _wait(lambda: ha.msgs.get("ha_satelliten/light/3/availability") == "online")
+            assert int(ha.msgs["ha_satelliten/light/3/link/pi_kueche"]) >= 200
+            await _wait(lambda: "ha_satelliten/light/3/state" in ha.msgs)
 
             # HA switches the light on with colour
-            ha.pub("eglo_bridge/light/3/set", json.dumps({"state": "ON", "color": {"r": 255, "g": 0, "b": 0}}))
+            ha.pub("ha_satelliten/light/3/set", json.dumps({"state": "ON", "color": {"r": 255, "g": 0, "b": 0}}))
             await _wait(lambda: any(c == 0xE2 for _d, c, _ in lamp.received))
             # a status request queued at connect time may answer with the old (white) state
             # first; the lamp's own report then confirms the colour
             bridge.mesh.request_status(3)
-            await _wait(lambda: json.loads(ha.msgs["eglo_bridge/light/3/state"]).get("color_mode") == "rgb")
-            st = json.loads(ha.msgs["eglo_bridge/light/3/state"])
+            await _wait(lambda: json.loads(ha.msgs["ha_satelliten/light/3/state"]).get("color_mode") == "rgb")
+            st = json.loads(ha.msgs["ha_satelliten/light/3/state"])
             assert st["state"] == "ON" and st["color"] == {"r": 255, "g": 0, "b": 0}
 
             # a second bridge (Android tablet) reaches the lamp better -> it takes over
-            ha.pub("eglo_bridge/bridge/tablet_x/status", "online", retain=True)
-            ha.pub("eglo_bridge/bridge/tablet_x/info", json.dumps({"name": "Tablet X"}), retain=True)
-            ha.pub("eglo_bridge/light/3/link/tablet_x", "299", retain=True)
+            ha.pub("ha_satelliten/bridge/tablet_x/status", "online", retain=True)
+            ha.pub("ha_satelliten/bridge/tablet_x/info", json.dumps({"name": "Tablet X"}), retain=True)
+            ha.pub("ha_satelliten/light/3/link/tablet_x", "299", retain=True)
             await _wait(lambda: bridge.mqtt.owner_of(3) == "tablet_x")
             before = len(lamp.received)
-            ha.pub("eglo_bridge/light/3/set", json.dumps({"state": "OFF"}))
+            ha.pub("ha_satelliten/light/3/set", json.dumps({"state": "OFF"}))
             await asyncio.sleep(0.6)
             assert len(lamp.received) == before  # the tablet executes it, not the Pi
 
             # tablet goes offline -> Pi owns the lamp again and executes commands
-            ha.pub("eglo_bridge/bridge/tablet_x/status", "offline", retain=True)
+            ha.pub("ha_satelliten/bridge/tablet_x/status", "offline", retain=True)
             await _wait(lambda: bridge.mqtt.owner_of(3) == "pi_kueche")
-            ha.pub("eglo_bridge/light/3/set", json.dumps({"state": "OFF"}))
+            ha.pub("ha_satelliten/light/3/set", json.dumps({"state": "OFF"}))
             await _wait(lambda: any(c == 0xD0 and data[0] == 0 for _d, c, data in lamp.received))
 
             # a stale retained "offline" (old session overlapping a restart) heals itself
-            ha.pub("eglo_bridge/bridge/pi_kueche/status", "offline", retain=True)
+            ha.pub("ha_satelliten/bridge/pi_kueche/status", "offline", retain=True)
             await asyncio.sleep(0.3)
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/status") == "online")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/status") == "online")
 
             # lamp assignment switches in HA: all lamps by default
             await _wait(lambda: "homeassistant/switch/eglo_bridge_pi_kueche_lamp_3/config" in ha.msgs)
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/lamps_all") == "ON")
-            assert ha.msgs.get("eglo_bridge/bridge/pi_kueche/lamp/3") == "ON"
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/lamps_all") == "ON")
+            assert ha.msgs.get("ha_satelliten/bridge/pi_kueche/lamp/3") == "ON"
             # untick the lamp: the Pi gives it up, saves that and the lamp becomes unavailable
-            ha.pub("eglo_bridge/bridge/pi_kueche/lamp/3/set", "OFF")
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/lamp/3") == "OFF")
-            assert ha.msgs["eglo_bridge/bridge/pi_kueche/lamps_all"] == "OFF"
-            await _wait(lambda: ha.msgs.get("eglo_bridge/light/3/link/pi_kueche") == "0")
-            await _wait(lambda: ha.msgs.get("eglo_bridge/light/3/availability") == "offline")
+            ha.pub("ha_satelliten/bridge/pi_kueche/lamp/3/set", "OFF")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/lamp/3") == "OFF")
+            assert ha.msgs["ha_satelliten/bridge/pi_kueche/lamps_all"] == "OFF"
+            await _wait(lambda: ha.msgs.get("ha_satelliten/light/3/link/pi_kueche") == "0")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/light/3/availability") == "offline")
             assert Config.load(cfg.path).assignedLamps == []
             # "all lamps" on again
-            ha.pub("eglo_bridge/bridge/pi_kueche/lamps_all/set", "ON")
-            await _wait(lambda: ha.msgs.get("eglo_bridge/light/3/availability") == "online", timeout=15)
+            ha.pub("ha_satelliten/bridge/pi_kueche/lamps_all/set", "ON")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/light/3/availability") == "online", timeout=15)
             assert Config.load(cfg.path).assignedLamps is None
 
             # display entities (same as the Android kiosk)
             await _wait(lambda: "homeassistant/switch/eglo_bridge_pi_kueche_screen/config" in ha.msgs)
             assert "homeassistant/number/eglo_bridge_pi_kueche_brightness/config" in ha.msgs
             disc = json.loads(ha.msgs["homeassistant/number/eglo_bridge_pi_kueche_screen_timeout/config"])
-            assert disc["command_topic"] == "eglo_bridge/bridge/pi_kueche/screen_timeout/set"
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/screen") == "ON")
-            ha.pub("eglo_bridge/bridge/pi_kueche/screen/set", "OFF")
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/screen") == "OFF")
+            assert disc["command_topic"] == "ha_satelliten/bridge/pi_kueche/screen_timeout/set"
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/screen") == "ON")
+            ha.pub("ha_satelliten/bridge/pi_kueche/screen/set", "OFF")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/screen") == "OFF")
             assert (bl / "bl_power").read_text() == "4"
-            ha.pub("eglo_bridge/bridge/pi_kueche/screen/set", "ON")
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/screen") == "ON")
-            ha.pub("eglo_bridge/bridge/pi_kueche/screen_timeout/set", "5")
-            ha.pub("eglo_bridge/bridge/pi_kueche/brightness/set", "40")
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "40")
+            ha.pub("ha_satelliten/bridge/pi_kueche/screen/set", "ON")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/screen") == "ON")
+            ha.pub("ha_satelliten/bridge/pi_kueche/screen_timeout/set", "5")
+            ha.pub("ha_satelliten/bridge/pi_kueche/brightness/set", "40")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/brightness") == "40")
             assert (bl / "brightness").read_text() == "102"
             await _wait(lambda: Config.load(cfg.path).screenTimeout == 5, timeout=5)
             assert Config.load(cfg.path).screenBrightness == 40
@@ -196,55 +196,55 @@ def test_bridge_end_to_end(broker, tmp_path, monkeypatch):
             sel = "homeassistant/select/eglo_bridge_pi_kueche_light_source/config"
             await _wait(lambda: sel in ha.msgs)
             assert json.loads(ha.msgs[sel])["options"] == ["Kein Sensor"]
-            ha.pub("eglo_bridge/bridge/tablet_wz/info", json.dumps({"name": "Tablet Wohnzimmer"}), retain=True)
-            ha.pub("eglo_bridge/bridge/tablet_wz/status", "online", retain=True)
-            ha.pub("eglo_bridge/bridge/tablet_wz/illuminance", "600", retain=True)
+            ha.pub("ha_satelliten/bridge/tablet_wz/info", json.dumps({"name": "Tablet Wohnzimmer"}), retain=True)
+            ha.pub("ha_satelliten/bridge/tablet_wz/status", "online", retain=True)
+            ha.pub("ha_satelliten/bridge/tablet_wz/illuminance", "600", retain=True)
             await _wait(lambda: json.loads(ha.msgs[sel])["options"] == ["Kein Sensor", "Tablet Wohnzimmer"])
-            ha.pub("eglo_bridge/bridge/pi_kueche/light_source/set", "Tablet Wohnzimmer")
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/light_source") == "Tablet Wohnzimmer")
+            ha.pub("ha_satelliten/bridge/pi_kueche/light_source/set", "Tablet Wohnzimmer")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/light_source") == "Tablet Wohnzimmer")
             # chosen, but the automatic is still off: the fixed 40 % stay
             assert (bl / "brightness").read_text() == "102"
-            ha.pub("eglo_bridge/bridge/pi_kueche/auto_brightness/set", "ON")
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "100")
+            ha.pub("ha_satelliten/bridge/pi_kueche/auto_brightness/set", "ON")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/brightness") == "100")
             assert (bl / "brightness").read_text() == "255"
-            ha.pub("eglo_bridge/bridge/tablet_wz/illuminance", "0", retain=True)
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "5")
-            ha.pub("eglo_bridge/bridge/pi_kueche/auto_brightness/min/set", "20")
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "20")
+            ha.pub("ha_satelliten/bridge/tablet_wz/illuminance", "0", retain=True)
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/brightness") == "5")
+            ha.pub("ha_satelliten/bridge/pi_kueche/auto_brightness/min/set", "20")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/brightness") == "20")
             # the tablet goes offline -> back to the fixed brightness
-            ha.pub("eglo_bridge/bridge/tablet_wz/status", "offline", retain=True)
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "40")
-            ha.pub("eglo_bridge/bridge/tablet_wz/status", "online", retain=True)
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "20")
+            ha.pub("ha_satelliten/bridge/tablet_wz/status", "offline", retain=True)
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/brightness") == "40")
+            ha.pub("ha_satelliten/bridge/tablet_wz/status", "online", retain=True)
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/brightness") == "20")
             await _wait(lambda: Config.load(cfg.path).lightSource == "tablet_wz", timeout=5)
             saved = Config.load(cfg.path)
             assert saved.screenAutoBrightness and saved.autoBrightnessMin == 20 and saved.screenBrightness == 40
-            ha.pub("eglo_bridge/bridge/pi_kueche/auto_brightness/set", "OFF")
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "40")
+            ha.pub("ha_satelliten/bridge/pi_kueche/auto_brightness/set", "OFF")
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/brightness") == "40")
 
             # HA button "reconnect"
-            ha.pub("eglo_bridge/bridge/pi_kueche/cmd", "reconnect")
+            ha.pub("ha_satelliten/bridge/pi_kueche/cmd", "reconnect")
             await _wait(lambda: "Neuverbindung" in " ".join(entry.log.snapshot()[-20:]))
 
             # settings snapshot (retained, without passwords) + name entity
-            await _wait(lambda: "eglo_bridge/bridge/pi_kueche/config" in ha.msgs)
-            conf = json.loads(ha.msgs["eglo_bridge/bridge/pi_kueche/config"])
+            await _wait(lambda: "ha_satelliten/bridge/pi_kueche/config" in ha.msgs)
+            conf = json.loads(ha.msgs["ha_satelliten/bridge/pi_kueche/config"])
             assert conf["bridge_id"] == "pi_kueche" and conf["name"] == "Pi Küche"
             assert conf["settings"]["mqtt_port"] == broker and "mqtt_password" not in conf["settings"]
             assert "screen_brightness" in conf["settings"] and "hostname" in conf["device"]
             assert "homeassistant/text/eglo_bridge_pi_kueche_name/config" in ha.msgs
             # broken MQTT credentials are rejected (test connection), nothing is saved
-            ha.pub("eglo_bridge/bridge/pi_kueche/config/set", json.dumps({"mqtt_port": _free_port()}))
+            ha.pub("ha_satelliten/bridge/pi_kueche/config/set", json.dumps({"mqtt_port": _free_port()}))
             await _wait(lambda: "MQTT-Änderung verworfen" in " ".join(entry.log.snapshot()[-20:]), timeout=15)
             assert Config.load(cfg.path).mqttPort == broker
             # rename: same MQTT id (HA device stays), new display name after the restart
-            ha.pub("eglo_bridge/bridge/pi_kueche/config/set", json.dumps({"name": "Pi Wohnzimmer"}))
-            await _wait(lambda: json.loads(ha.msgs.get("eglo_bridge/bridge/pi_kueche/info", "{}"))
+            ha.pub("ha_satelliten/bridge/pi_kueche/config/set", json.dumps({"name": "Pi Wohnzimmer"}))
+            await _wait(lambda: json.loads(ha.msgs.get("ha_satelliten/bridge/pi_kueche/info", "{}"))
                         .get("name") == "Pi Wohnzimmer", timeout=20)
             saved = Config.load(cfg.path)
             assert saved.bridgeName == "Pi Wohnzimmer" and saved.bridgeId == "pi_kueche"
-            await _wait(lambda: json.loads(ha.msgs["eglo_bridge/bridge/pi_kueche/config"])["name"] == "Pi Wohnzimmer")
-            assert not any(t.startswith("eglo_bridge/bridge/pi_wohnzimmer") for t in ha.msgs)
+            await _wait(lambda: json.loads(ha.msgs["ha_satelliten/bridge/pi_kueche/config"])["name"] == "Pi Wohnzimmer")
+            assert not any(t.startswith("ha_satelliten/bridge/pi_wohnzimmer") for t in ha.msgs)
 
             # MCP endpoint: lamps and bridges through the bridge's own MQTT login
             from eglo_bridge.mcp import McpServer
@@ -268,7 +268,7 @@ def test_bridge_end_to_end(broker, tmp_path, monkeypatch):
                 return json.loads(res["content"][0]["text"])
             try:
                 init = await asyncio.get_running_loop().run_in_executor(None, rpc, "initialize", {})
-                assert init["serverInfo"]["name"] == "eglo-bridge"
+                assert init["serverInfo"]["name"] == "ha-satellit"
                 tl = await asyncio.get_running_loop().run_in_executor(None, rpc, "tools/list")
                 assert {"eglo_overview", "eglo_set_light", "eglo_configure_bridge"} <= {x["name"] for x in tl["tools"]}
                 await _wait(lambda: bridge.mqtt is not None and bridge.mqtt.connected, timeout=15)
@@ -286,7 +286,7 @@ def test_bridge_end_to_end(broker, tmp_path, monkeypatch):
                 assert res["confirmed"] and res["settings"]["debug_log"] is True
                 # decentral only: setup via MQTT is ignored, via the MCP endpoint it still works
                 bridge.mqtt.cfg.assistantAccess = "mcp"
-                ha.pub("eglo_bridge/bridge/pi_kueche/config/set", json.dumps({"debug_log": False}))
+                ha.pub("ha_satelliten/bridge/pi_kueche/config/set", json.dumps({"debug_log": False}))
                 await _wait(lambda: "nur dezentral" in " ".join(entry.log.snapshot()[-10:]))
                 res = await call("eglo_configure_bridge", {"settings": {"debug_log": False}})
                 assert res["confirmed"] and res["settings"]["debug_log"] is False
@@ -294,9 +294,9 @@ def test_bridge_end_to_end(broker, tmp_path, monkeypatch):
                 await mcp.stop()
         finally:
             await bridge.stop()
-            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/status") == "offline")
-            assert ha.msgs["eglo_bridge/light/3/link/pi_kueche"] == "0"
-            assert ha.msgs["eglo_bridge/light/3/availability"] == "offline"
+            await _wait(lambda: ha.msgs.get("ha_satelliten/bridge/pi_kueche/status") == "offline")
+            assert ha.msgs["ha_satelliten/light/3/link/pi_kueche"] == "0"
+            assert ha.msgs["ha_satelliten/light/3/availability"] == "offline"
             ha.close()
 
     asyncio.run(run())

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install / update the EGLO BLE Bridge on a Raspberry Pi (Raspberry Pi OS / Debian).
 #
-#   git clone https://github.com/daTobi1/eglo-ble-bridge && cd eglo-ble-bridge/pi
+#   git clone https://github.com/daTobi1/ha-satelliten && cd ha-satelliten/pi
 #   sudo ./install.sh            # install + interactive setup
 #   sudo ./install.sh update     # git pull, reinstall, restart
 #   sudo ./install.sh music      # optional: microphone support (numpy, sounddevice)

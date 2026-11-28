@@ -147,7 +147,7 @@ class MainActivity : Activity() {
         }
         findViewById<Button>(R.id.btnCopyLog).setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("EGLO Bridge Log", BridgeLog.snapshot().joinToString("\n")))
+            cm.setPrimaryClip(ClipData.newPlainText("HA Satelliten Log", BridgeLog.snapshot().joinToString("\n")))
             Toast.makeText(this, "Log kopiert", Toast.LENGTH_SHORT).show()
         }
 
@@ -471,7 +471,7 @@ class MainActivity : Activity() {
         if (!Updater.canInstall(this)) {
             AlertDialog.Builder(this)
                 .setTitle("Installation erlauben")
-                .setMessage("Bitte im nächsten Bildschirm „Aus dieser Quelle zulassen“ für EGLO Bridge einschalten und danach erneut auf „Update installieren“ tippen.")
+                .setMessage("Bitte im nächsten Bildschirm „Aus dieser Quelle zulassen“ für HA Satelliten einschalten und danach erneut auf „Update installieren“ tippen.")
                 .setPositiveButton("Einstellungen öffnen") { _, _ ->
                     startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
                 }

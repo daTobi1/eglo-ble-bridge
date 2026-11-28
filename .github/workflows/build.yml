@@ -33,7 +33,7 @@ jobs:
       - name: Rename APK + version info
         if: github.event_name != 'pull_request'
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk eglo-ble-bridge.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ha-satelliten.apk
           jq -n --argjson code "${{ github.run_number }}" --arg name "0.1.${{ github.run_number }}" \
             --arg notes "$(git log -1 --pretty=%s)" \
             '{versionCode: $code, versionName: $name, notes: $notes}' > version.json
@@ -42,8 +42,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
-          name: eglo-ble-bridge-apk
-          path: eglo-ble-bridge.apk
+          name: ha-satelliten-apk
+          path: ha-satelliten.apk
 
       - name: Publish "latest" release
         # only main feeds the tablets' self-update
@@ -52,8 +52,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest eglo-ble-bridge.apk version.json \
-            --title "EGLO BLE Bridge (Build ${{ github.run_number }})" \
+          gh release create latest ha-satelliten.apk version.json \
+            --title "HA Satelliten (Build ${{ github.run_number }})" \
             --notes "Automatischer Build von ${{ github.sha }}. Auf dem Tablet herunterladen und installieren." \
             --target ${{ github.sha }}
 
@@ -66,7 +66,7 @@ jobs:
         run: |
           TAG="beta-${GITHUB_REF_NAME//\//-}"
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" eglo-ble-bridge.apk version.json --prerelease \
-            --title "EGLO BLE Bridge TEST ${GITHUB_REF_NAME} (Build ${{ github.run_number }})" \
+          gh release create "$TAG" ha-satelliten.apk version.json --prerelease \
+            --title "HA Satelliten TEST ${GITHUB_REF_NAME} (Build ${{ github.run_number }})" \
             --notes "Testversion vom Branch ${GITHUB_REF_NAME} (${{ github.sha }}). Nur zum Ausprobieren." \
             --target ${{ github.sha }}

@@ -16,7 +16,7 @@ from typing import Any, Callable
 from . import log
 
 PORT = 8765
-B = "eglo_bridge"
+B = "ha_satelliten"
 EFFECTS = ["Kein Effekt", "Farbwechsel", "Sequenz 2", "Sequenz 3", "Sequenz 4", "Sequenz 5", "Sequenz 6",
            "Sequenz 7", "Kerze", "Lagerfeuer", "Musik"]
 COMMANDS = ["reconnect", "restart", "reimport", "check_update", "install_update", "reload_kiosk"]
@@ -127,7 +127,7 @@ class McpServer:
             body = await asyncio.wait_for(reader.readexactly(length), 15) if length else b""
             if method == "GET" and path in ("", "/mcp"):
                 m = self.mqtt_provider()
-                text = (f"EGLO Bridge MCP – {m.bridge_name if m else '-'}, MQTT "
+                text = (f"HA Satellit MCP – {m.bridge_name if m else '-'}, MQTT "
                         f"{'verbunden' if m is not None and m.connected else 'nicht verbunden'}\n"
                         f"MCP-Endpunkt: POST http://<diese-IP>:{self.port}/mcp\n")
                 await self._respond(writer, 200, "text/plain; charset=utf-8", text)
@@ -178,7 +178,7 @@ class McpServer:
         if method == "initialize":
             result: dict = {"protocolVersion": params.get("protocolVersion") or "2025-06-18",
                             "capabilities": {"tools": {}},
-                            "serverInfo": {"name": "eglo-bridge", "version": self.version},
+                            "serverInfo": {"name": "ha-satellit", "version": self.version},
                             "instructions": "Steuert EGLO-Connect-Lampen und richtet die EGLO-BLE-Bridges ein "
                                             "(Tablets, Raspberry Pi). Lampen und Bridges per Name, Teilname oder ID. "
                                             "Beginne mit eglo_overview."}

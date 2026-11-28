@@ -45,7 +45,7 @@ object ConnectionTest {
 
         // 5. update server
         steps += httpCheck("Update-Server (GitHub)",
-            "https://github.com/daTobi1/eglo-ble-bridge/releases/download/latest/version.json")
+            "https://github.com/daTobi1/ha-satelliten/releases/download/latest/version.json")
 
         // 6. running bridge
         val hub = BridgeService.hub
@@ -80,7 +80,7 @@ object ConnectionTest {
     private fun mqttLogin(host: String, port: Int, user: String, password: String): Step {
         var c: MqttAsyncClient? = null
         return try {
-            c = MqttAsyncClient("tcp://$host:$port", "eglo-bridge-test-" + System.currentTimeMillis() % 100000,
+            c = MqttAsyncClient("tcp://$host:$port", "ha-satellit-test-" + System.currentTimeMillis() % 100000,
                 MemoryPersistence())
             val opts = MqttConnectOptions().apply {
                 isCleanSession = true

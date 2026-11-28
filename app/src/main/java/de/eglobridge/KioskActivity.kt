@@ -501,7 +501,7 @@ class KioskActivity : Activity(), KioskControl.Ui {
         updateDialog?.dismiss()
         val notes = if (info.notes.isNotBlank()) "\n\nÄnderung: ${info.notes}" else ""
         updateDialog = AlertDialog.Builder(this)
-            .setTitle("Update für EGLO Bridge")
+            .setTitle("Update für HA Satelliten")
             .setMessage("Version ${info.versionName} ist verfügbar (installiert: ${Updater.currentVersionName(this)}).$notes")
             .setPositiveButton("Jetzt installieren") { _, _ ->
                 Toast.makeText(this, "Update wird geladen …", Toast.LENGTH_LONG).show()

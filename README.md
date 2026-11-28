@@ -1,6 +1,8 @@
-# EGLO BLE Bridge
+# HA Satelliten
 
-Android-App, die ein altes Tablet zur **Brücke zwischen EGLO-Connect/AwoX-Bluetooth-Mesh-Lampen und Home Assistant** macht – ähnlich wie der ESP32-Hub [EspHome-AwoX-BLE-mesh-hub](https://github.com/fsaris/EspHome-AwoX-BLE-mesh-hub), nur ohne Zusatzhardware.
+*(früher „EGLO BLE Bridge“)*
+
+Android-App, Raspberry-Pi-Dienst und Home-Assistant-Integration, die alte Tablets und kleine Displays zu **Satelliten für Home Assistant** machen: Wand-Dashboard mit 2D-Grundriss, Bildschirmschoner, automatische Helligkeit, Sprach-Satellit – und **Brücke zwischen EGLO-Connect/AwoX-Bluetooth-Mesh-Lampen und Home Assistant** – ähnlich wie der ESP32-Hub [EspHome-AwoX-BLE-mesh-hub](https://github.com/fsaris/EspHome-AwoX-BLE-mesh-hub), nur ohne Zusatzhardware.
 
 - verbindet sich per Bluetooth LE mit einer Lampe im Mesh und erreicht darüber alle Lampen
 - meldet die Lampen per **MQTT Discovery** an Home Assistant (An/Aus, Helligkeit, Farbtemperatur, RGB)
@@ -21,9 +23,11 @@ Android-App, die ein altes Tablet zur **Brücke zwischen EGLO-Connect/AwoX-Bluet
 4. **Standort erlauben** („Immer zulassen“) und **Akku-Optimierung aus**.
 5. **Speichern & Starten**.
 
+> **Umstieg von der EGLO BLE Bridge:** Die App heißt jetzt „HA Satelliten“ und hat eine neue App-ID. Alte App „EGLO Bridge“ deinstallieren, neue APK installieren, Bridge-Namen wie vorher eintragen – Geräte und Entitäten in HA bleiben erhalten (die MQTT-Topics beginnen jetzt mit `ha_satelliten/`).
+
 Die Lampen erscheinen in Home Assistant unter *Einstellungen → Geräte & Dienste → MQTT*.
 
-Der Name des Tablets lässt sich später in Home Assistant (Entität „Name“) oder per MQTT `eglo_bridge/bridge/<id>/config/set` ändern – Gerät und Entitäten in HA bleiben dabei erhalten. Über `config/set` lassen sich außerdem Kiosk, Dashboard-Adresse, PIN, Helligkeit, Medienlautstärke, MQTT- und AwoX-Zugang ändern; `eglo_bridge/bridge/<id>/config` zeigt die aktuellen Einstellungen und Geräteinfos.
+Der Name des Tablets lässt sich später in Home Assistant (Entität „Name“) oder per MQTT `ha_satelliten/bridge/<id>/config/set` ändern – Gerät und Entitäten in HA bleiben dabei erhalten. Über `config/set` lassen sich außerdem Kiosk, Dashboard-Adresse, PIN, Helligkeit, Medienlautstärke, MQTT- und AwoX-Zugang ändern; `ha_satelliten/bridge/<id>/config` zeigt die aktuellen Einstellungen und Geräteinfos.
 
 ## Home-Assistant-Integration „HA Satelliten“
 
