@@ -101,6 +101,18 @@ class Config(context: Context) {
             return id
         }
 
+    /** Takes over the MQTT id of the same tablet from the old app „EGLO Bridge“ (see [legacyChecked]). */
+    fun adoptBridgeId(id: String) = p.edit().putString("bridgeId", id).apply()
+
+    /**
+     * Whether the retained settings of the old app („EGLO Bridge“, MQTT base `eglo_bridge`) were
+     * already looked for. On the first MQTT connection the new app takes over the id, name and
+     * dashboard settings of the old app on the same tablet, so Home Assistant keeps its devices.
+     */
+    var legacyChecked: Boolean
+        get() = p.getBoolean("legacyChecked", false)
+        set(v) = p.edit().putBoolean("legacyChecked", v).apply()
+
     var debugLog: Boolean
         get() = p.getBoolean("debugLog", false)
         set(v) = p.edit().putBoolean("debugLog", v).apply()
