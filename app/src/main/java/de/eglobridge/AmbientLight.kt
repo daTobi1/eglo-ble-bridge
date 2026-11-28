@@ -2,7 +2,10 @@ package de.eglobridge
 
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -43,6 +46,30 @@ object AmbientLight {
     fun isSignificant(lux: Float, reported: Float): Boolean {
         val diff = abs(lux - reported)
         return diff >= MIN_CHANGE_LUX && diff >= reported * MIN_CHANGE_RATIO
+    }
+
+    /** Limits of the settings for the automatic screen brightness. */
+    const val MIN_PCT_LOW = 1
+    const val MIN_PCT_HIGH = 50
+    const val MAX_PCT_LOW = 30
+    const val MAX_PCT_HIGH = 100
+    const val FULL_LUX_LOW = 100
+    const val FULL_LUX_HIGH = 2000
+    /** Bend of the curve: above 1 keeps the screen darker in dim rooms than a plain logarithm. */
+    const val CURVE_EXPONENT = 1.6
+
+    /**
+     * Screen brightness (percent) for an ambient light level.
+     * [minPct] at 0 lx, [maxPct] from [fullLux] on; in between it rises with the logarithm of the
+     * light, the way the eye perceives brightness.
+     */
+    fun brightnessFor(lux: Float, minPct: Int, maxPct: Int, fullLux: Int): Int {
+        val lo = minPct.coerceIn(MIN_PCT_LOW, MIN_PCT_HIGH)
+        val hi = maxPct.coerceIn(MAX_PCT_LOW, MAX_PCT_HIGH).coerceAtLeast(lo)
+        val full = fullLux.coerceIn(FULL_LUX_LOW, FULL_LUX_HIGH)
+        val l = if (lux.isNaN()) 0f else max(0f, lux)
+        val share = min(1.0, ln(1.0 + l) / ln(1.0 + full)).pow(CURVE_EXPONENT)
+        return (lo + (hi - lo) * share).roundToInt().coerceIn(lo, hi)
     }
 
     class Filter {

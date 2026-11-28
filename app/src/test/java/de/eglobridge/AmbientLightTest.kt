@@ -92,4 +92,35 @@ class AmbientLightTest {
         assertEquals("312", AmbientLight.format(312.4f))
         assertEquals("0.0", AmbientLight.format(-3f))
     }
+
+    @Test
+    fun brightnessCurve() {
+        assertEquals(5, AmbientLight.brightnessFor(0f, 5, 100, 600))
+        assertEquals(100, AmbientLight.brightnessFor(600f, 5, 100, 600))
+        assertEquals(100, AmbientLight.brightnessFor(5000f, 5, 100, 600))
+        assertEquals(25, AmbientLight.brightnessFor(10f, 5, 100, 600))
+        assertEquals(49, AmbientLight.brightnessFor(50f, 5, 100, 600))
+        assertEquals(80, AmbientLight.brightnessFor(252f, 5, 100, 600))
+    }
+
+    @Test
+    fun brightnessCurveRisesWithLight() {
+        var last = 0
+        for (lux in 0..2000 step 5) {
+            val b = AmbientLight.brightnessFor(lux.toFloat(), 10, 80, 1000)
+            assertTrue(b >= last)
+            assertTrue(b in 10..80)
+            last = b
+        }
+        assertEquals(80, last)
+    }
+
+    @Test
+    fun brightnessCurveToleratesOddSettings() {
+        // minimum above maximum: the minimum wins
+        assertEquals(50, AmbientLight.brightnessFor(0f, 50, 30, 600))
+        assertEquals(50, AmbientLight.brightnessFor(600f, 50, 30, 600))
+        assertEquals(5, AmbientLight.brightnessFor(Float.NaN, 5, 100, 600))
+        assertEquals(5, AmbientLight.brightnessFor(-4f, 5, 100, 600))
+    }
 }

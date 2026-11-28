@@ -141,6 +141,22 @@ class Config(context: Context) {
     var kioskBrightness: Int
         get() = p.getInt("kioskBrightness", 80)
         set(v) = p.edit().putInt("kioskBrightness", v).apply()
+    /** Screen brightness follows the tablet's ambient light sensor instead of [kioskBrightness]. */
+    var kioskAutoBrightness: Boolean
+        get() = p.getBoolean("kioskAutoBrightness", false)
+        set(v) = p.edit().putBoolean("kioskAutoBrightness", v).apply()
+    /** Automatic brightness: percent in a dark room. */
+    var autoBrightnessMin: Int
+        get() = p.getInt("autoBrightnessMin", 5)
+        set(v) = p.edit().putInt("autoBrightnessMin", v).apply()
+    /** Automatic brightness: percent in a bright room. */
+    var autoBrightnessMax: Int
+        get() = p.getInt("autoBrightnessMax", 100)
+        set(v) = p.edit().putInt("autoBrightnessMax", v).apply()
+    /** Automatic brightness: lux from which [autoBrightnessMax] applies. */
+    var autoBrightnessFullLux: Int
+        get() = p.getInt("autoBrightnessFullLux", 600)
+        set(v) = p.edit().putInt("autoBrightnessFullLux", v).apply()
 
     /** Android display timeout to restore after the kiosk switched the screen off (ms). */
     var savedScreenTimeout: Int
