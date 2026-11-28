@@ -25,6 +25,7 @@ class Bridge:
         self.lights = None
         self.mqtt = None
         self.screen = None
+        self.local_light = None
         self.stopped = asyncio.Event()
         #: process exit code; non-zero lets systemd (Restart=on-failure) start us again
         self.exit_code = 0
@@ -69,12 +70,19 @@ class Bridge:
         self.mqtt.on_config_set = self._on_config_set
         self.mqtt.on_assignment_changed = self._save_assignment
         self.screen = Screen.detect(self.sched)
+        self.screen.configure_auto(cfg.screenAutoBrightness, cfg.autoBrightnessMin, cfg.autoBrightnessMax,
+                                   cfg.autoBrightnessFullLux, cfg.lightSource)
         self.screen.start(cfg.screenTimeout, cfg.screenBrightness)
         if self.screen.available:
             self.mqtt.screen = self.screen
             self.screen.on_change = self.mqtt.publish_screen
             self.screen.on_settings_changed = self._save_screen
         self.mqtt.start(cfg)
+        # a light sensor wired to this computer is reported like the one of a tablet
+        from .light import LocalLight
+        self.local_light = LocalLight.detect(self.sched)
+        self.local_light.on_value = self.mqtt.publish_illuminance
+        self.local_light.start()
         log.listeners.append(self._log_listener)
         self.mesh.start(cfg)
         # look for updates a minute after the start, then every 6 hours
@@ -85,6 +93,8 @@ class Bridge:
     async def stop(self) -> None:
         if self._log_listener in log.listeners:
             log.listeners.remove(self._log_listener)
+        if self.local_light is not None:
+            self.local_light.stop()
         if self.screen is not None:
             self.screen.stop()
         if self.lights is not None:
@@ -95,7 +105,7 @@ class Bridge:
             self.lights.mark_all_offline()
         if self.mqtt is not None:
             await self.mqtt.stop()
-        self.mesh = self.lights = self.mqtt = self.screen = None
+        self.mesh = self.lights = self.mqtt = self.screen = self.local_light = None
 
     # ---------------------------------------------------------------- MeshListener
 
@@ -131,14 +141,22 @@ class Bridge:
             return
         # debounce: a slider in HA sends many values
         self.sched.remove("save-screen")
-        self.sched.post_delayed(2.0, lambda: self._write_screen(sc.timeout_min, sc.brightness_pct), key="save-screen")
+        self.sched.post_delayed(2.0, lambda: self._write_screen(sc), key="save-screen")
 
-    def _write_screen(self, timeout_min: int, brightness_pct: int) -> None:
+    @staticmethod
+    def _screen_settings(sc) -> dict:
+        return {"screenTimeout": sc.timeout_min, "screenBrightness": sc.brightness_pct,
+                "screenAutoBrightness": sc.auto_enabled, "autoBrightnessMin": sc.auto_min,
+                "autoBrightnessMax": sc.auto_max, "autoBrightnessFullLux": sc.auto_full_lux,
+                "lightSource": sc.light_source}
+
+    def _write_screen(self, sc) -> None:
         cfg = Config.load(self.config_path)
-        if cfg.screenTimeout == timeout_min and cfg.screenBrightness == brightness_pct:
+        new = self._screen_settings(sc)
+        if all(getattr(cfg, k) == v for k, v in new.items()):
             return
-        cfg.screenTimeout = timeout_min
-        cfg.screenBrightness = brightness_pct
+        for k, v in new.items():
+            setattr(cfg, k, v)
         try:
             cfg.save()
         except OSError as err:
@@ -178,6 +196,20 @@ class Bridge:
                 sc.set_brightness(int(o["screen_brightness"]))
                 cfg.screenBrightness = sc.brightness_pct
                 changed.append("Helligkeit")
+            auto = {k: o[k] for k in ("screen_auto_brightness", "auto_brightness_min", "auto_brightness_max",
+                                      "auto_brightness_full_lux") if k in o}
+            if auto:
+                sc.set_auto(
+                    enabled=bool(auto["screen_auto_brightness"]) if "screen_auto_brightness" in auto else None,
+                    min_pct=int(auto["auto_brightness_min"]) if "auto_brightness_min" in auto else None,
+                    max_pct=int(auto["auto_brightness_max"]) if "auto_brightness_max" in auto else None,
+                    full_lux=int(auto["auto_brightness_full_lux"]) if "auto_brightness_full_lux" in auto else None)
+                changed.append("Helligkeit automatisch")
+            if "light_source" in o and self.mqtt is not None:
+                self.mqtt.select_light_source(str(o["light_source"] or ""))
+                changed.append("Lichtsensor")
+            for k, v in self._screen_settings(sc).items():
+                setattr(cfg, k, v)
         if changed:
             try:
                 cfg.save()

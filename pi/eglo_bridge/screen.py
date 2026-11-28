@@ -6,6 +6,8 @@
 - a touch wakes the display; while it is dark the touchscreen is grabbed (EVIOCGRAB), so
   the waking touch does not reach the dashboard - like the black overlay on the tablet
 - brightness in percent of the panel's ``max_brightness``
+- "Helligkeit automatisch": the brightness follows an ambient light level (see light.py),
+  delivered by any bridge that reports one; without a value the fixed brightness applies
 
 Without a backlight device (e.g. HDMI monitor) the module stays inactive and no entities
 are announced. All methods run on the event loop.
@@ -20,7 +22,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from . import log
+from . import light, log
 from .sched import Scheduler
 
 BACKLIGHT_ROOT = Path("/sys/class/backlight")
@@ -102,6 +104,16 @@ class Screen:
         #: minutes without touch until the backlight goes off; 0 = never
         self.timeout_min = 0
         self.brightness_pct = 80
+        #: automatic brightness: follow ``lux`` instead of the fixed ``brightness_pct``
+        self.auto_enabled = False
+        self.auto_min = 5
+        self.auto_max = 100
+        self.auto_full_lux = 600
+        #: id of the bridge whose light sensor is used ("" = none chosen)
+        self.light_source = ""
+        #: light level of that sensor, None = no value (sensor offline, nothing received yet)
+        self.lux: float | None = None
+        self._written_pct: int | None = None
         self.last_activity = clock()
         #: called after on/brightness/timeout changed (MQTT publishes the state)
         self.on_change: Callable[[], None] | None = None
@@ -188,6 +200,54 @@ class Screen:
         self._changed()
         if self.on_settings_changed:
             self.on_settings_changed()
+
+    @property
+    def effective_pct(self) -> int:
+        """Brightness in effect: the automatic value while that is on and a light level is known."""
+        if self.auto_enabled and self.lux is not None:
+            return light.brightness_for(self.lux, self.auto_min, self.auto_max, self.auto_full_lux)
+        return self.brightness_pct
+
+    def configure_auto(self, enabled: bool, min_pct: int, max_pct: int, full_lux: int, source: str) -> None:
+        """Stored settings of the automatic brightness (before start, no callbacks)."""
+        self.auto_enabled = bool(enabled)
+        self.auto_min = light.clamp(min_pct, light.MIN_PCT_LOW, light.MIN_PCT_HIGH)
+        self.auto_max = light.clamp(max_pct, light.MAX_PCT_LOW, light.MAX_PCT_HIGH)
+        self.auto_full_lux = light.clamp(full_lux, light.FULL_LUX_LOW, light.FULL_LUX_HIGH)
+        self.light_source = str(source or "")
+
+    def set_auto(self, enabled: bool | None = None, min_pct: int | None = None,
+                 max_pct: int | None = None, full_lux: int | None = None) -> None:
+        """Change the automatic brightness from Home Assistant."""
+        self.configure_auto(
+            self.auto_enabled if enabled is None else enabled,
+            self.auto_min if min_pct is None else min_pct,
+            self.auto_max if max_pct is None else max_pct,
+            self.auto_full_lux if full_lux is None else full_lux,
+            self.light_source)
+        self._refresh_brightness()
+        if self.on_settings_changed:
+            self.on_settings_changed()
+
+    def set_light_source(self, bridge_id: str, lux: float | None) -> None:
+        """Choose whose light sensor to follow; ``lux`` is its last known value."""
+        self.light_source = str(bridge_id or "")
+        self.lux = lux
+        self._refresh_brightness()
+        if self.on_settings_changed:
+            self.on_settings_changed()
+
+    def set_lux(self, lux: float | None) -> None:
+        """New light level of the chosen sensor (None = it went away)."""
+        before = self.effective_pct
+        self.lux = lux
+        if self.effective_pct != before:
+            self._refresh_brightness()
+
+    def _refresh_brightness(self) -> None:
+        if self._running and self.on and self.effective_pct != self._written_pct:
+            self._write_brightness()
+        self._changed()
 
     def set_timeout(self, minutes: int) -> None:
         self.timeout_min = max(0, min(120, int(minutes)))
@@ -279,7 +339,8 @@ class Screen:
             mx = int((bl / "max_brightness").read_text().strip() or "255")
         except (OSError, ValueError):
             mx = 255
-        self._write(bl / "brightness", str(max(1, round(mx * self.brightness_pct / 100))))
+        self._written_pct = self.effective_pct
+        self._write(bl / "brightness", str(max(1, round(mx * self._written_pct / 100))))
 
     @staticmethod
     def _write(path: Path, value: str) -> None:

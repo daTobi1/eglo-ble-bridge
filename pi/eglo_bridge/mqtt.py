@@ -26,7 +26,7 @@ from typing import Callable
 
 import paho.mqtt.client as paho
 
-from . import log
+from . import light, log
 from .config import Config, MeshDevice
 from .lights import (EFFECT_MUSIC, EFFECT_NONE, EFFECTS, MAX_K, MIN_K, LightController, LightState,
                      parse_state)
@@ -176,6 +176,16 @@ class MqttBridge:
         self.brightness_topic = f"{t}/brightness"
         self.screen_timeout_topic = f"{t}/screen_timeout"
         self.screen = None
+        #: ambient light: every bridge with a sensor reports it under <bridge>/illuminance
+        self.illuminance_topic = f"{t}/illuminance"
+        self.auto_topic = f"{t}/auto_brightness"
+        self.light_source_topic = f"{t}/light_source"
+        #: last light level per bridge id (lux)
+        self.lux: dict[str, float] = {}
+        self._last_light_options = ""
+        #: last value of this computer's own light sensor (None = it has none)
+        self._own_lux: float | None = None
+        self._own_light_announced = False
         self.config_topic = f"{t}/config"
         self.config_set = f"{t}/config/set"
         #: update entity in Home Assistant (same topics as the tablet app)
@@ -348,7 +358,9 @@ class MqttBridge:
                   f"{BASE}/light/#", f"{BASE}/music/#", SENS, SENS_SET, SPEED, SPEED_SET,
                   f"{FIRE_SPEED}/#", f"{FIRE_STRENGTH}/#", f"{FIRE_BRIGHT}/#"]
         if self._has_screen:
-            topics += [f"{self.screen_topic}/set", f"{self.brightness_topic}/set", f"{self.screen_timeout_topic}/set"]
+            topics += [f"{self.screen_topic}/set", f"{self.brightness_topic}/set", f"{self.screen_timeout_topic}/set",
+                       f"{BASE}/bridge/+/illuminance", f"{self.auto_topic}/set", f"{self.auto_topic}/+/set",
+                       f"{self.light_source_topic}/set"]
         try:
             self.client.subscribe([(t, 0) for t in topics])
         except Exception as err:  # noqa: BLE001
@@ -363,6 +375,10 @@ class MqttBridge:
         self._publish_discovery()
         self._publish_assignment()
         self.publish_screen()
+        if self._own_lux is not None:
+            # announce the sensor again and repeat its last value after every (re)connect
+            self._own_light_announced = False
+            self.publish_illuminance(self._own_lux)
         self.publish_config()
         self.publish_update()
         self.published.clear()  # force re-publish of link scores
@@ -552,6 +568,96 @@ class MqttBridge:
             "min": 0, "max": 120, "step": 1, "mode": "box", "unit_of_measurement": "min",
             "availability_topic": self.avail, "icon": "mdi:timer-outline", "entity_category": "config",
             "device": bdev})
+        # automatic brightness, same entities as the Android app plus the choice of the sensor
+        self._pub_json(f"homeassistant/switch/eglo_bridge_{bid}_auto_brightness/config", {
+            "name": "Helligkeit automatisch", "unique_id": f"eglo_bridge_{bid}_auto_brightness",
+            "command_topic": f"{self.auto_topic}/set", "state_topic": self.auto_topic,
+            "availability_topic": self.avail, "icon": "mdi:brightness-auto", "device": bdev})
+        for key, name, lo, hi, step, unit, icon in (
+                ("min", "Helligkeit bei Dunkelheit", light.MIN_PCT_LOW, light.MIN_PCT_HIGH, 1, "%", "mdi:brightness-4"),
+                ("max", "Helligkeit bei hellem Raum", light.MAX_PCT_LOW, light.MAX_PCT_HIGH, 1, "%", "mdi:brightness-7"),
+                ("full_lux", "Volle Helligkeit ab", light.FULL_LUX_LOW, light.FULL_LUX_HIGH, 50, "lx",
+                 "mdi:white-balance-sunny")):
+            self._pub_json(f"homeassistant/number/eglo_bridge_{bid}_auto_brightness_{key}/config", {
+                "name": name, "unique_id": f"eglo_bridge_{bid}_auto_brightness_{key}",
+                "command_topic": f"{self.auto_topic}/{key}/set", "state_topic": f"{self.auto_topic}/{key}",
+                "min": lo, "max": hi, "step": step, "mode": "slider", "unit_of_measurement": unit,
+                "availability_topic": self.avail, "icon": icon, "entity_category": "config", "device": bdev})
+        self._publish_light_select(force=True)
+
+    # ----------------------------------------------------------------- ambient light
+
+    #: option of the select "Lichtsensor" for "no sensor"
+    NO_LIGHT_SOURCE = "Kein Sensor"
+
+    def _bridge_label(self, bid: str) -> str:
+        b = self.bridges.get(bid)
+        return self.bridge_name if bid == self.bridge_id else (b.name if b and b.name else bid)
+
+    def _light_sources(self) -> list[str]:
+        """Bridge ids that can be chosen: all that report light, plus the one chosen now."""
+        ids = set(self.lux)
+        if self._has_screen and self.screen.light_source:
+            ids.add(self.screen.light_source)
+        return sorted(ids, key=self._bridge_label)
+
+    def _publish_light_select(self, force: bool = False) -> None:
+        """Select entity "Lichtsensor": whose light sensor the automatic brightness follows."""
+        if not self._has_screen:
+            return
+        names = [self.NO_LIGHT_SOURCE] + [self._bridge_label(b) for b in self._light_sources()]
+        key = "|".join(names)
+        if force or key != self._last_light_options:
+            self._last_light_options = key
+            bid = self.bridge_id
+            self._pub_json(f"homeassistant/select/eglo_bridge_{bid}_light_source/config", {
+                "name": "Lichtsensor", "unique_id": f"eglo_bridge_{bid}_light_source",
+                "command_topic": f"{self.light_source_topic}/set", "state_topic": self.light_source_topic,
+                "options": names, "availability_topic": self.avail, "icon": "mdi:theme-light-dark",
+                "entity_category": "config", "device": self._bridge_device})
+        src = self.screen.light_source
+        self._publish(self.light_source_topic, self._bridge_label(src) if src else self.NO_LIGHT_SOURCE,
+                      retain=True, qos=1)
+
+    def publish_illuminance(self, lux: float) -> None:
+        """Report this computer's own light sensor (see light.LocalLight)."""
+        self._own_lux = lux
+        if not self.connected:
+            return
+        if not self._own_light_announced:
+            self._own_light_announced = True
+            self._pub_json(f"homeassistant/sensor/eglo_bridge_{self.bridge_id}_illuminance/config", {
+                "name": "Umgebungslicht", "unique_id": f"eglo_bridge_{self.bridge_id}_illuminance",
+                "state_topic": self.illuminance_topic, "availability_topic": self.avail,
+                "device_class": "illuminance", "unit_of_measurement": "lx", "state_class": "measurement",
+                "suggested_display_precision": 0, "device": self._bridge_device})
+        self._publish(self.illuminance_topic, light.format_lux(lux), retain=True)
+
+    def _source_lux(self) -> float | None:
+        """Light level of the chosen sensor, None while its bridge is offline or silent."""
+        src = self.screen.light_source if self._has_screen else ""
+        if not src or src not in self.lux:
+            return None
+        if src != self.bridge_id:
+            b = self.bridges.get(src)
+            if b is None or not b.online:
+                return None
+        return self.lux[src]
+
+    def _on_illuminance(self, bid: str, v: str) -> None:
+        known = bid in self.lux
+        try:
+            self.lux[bid] = max(0.0, float(v))
+        except ValueError:
+            self.lux.pop(bid, None)   # empty retained message: sensor removed
+        if self._has_screen:
+            if not self.screen.light_source and bid == self.bridge_id:
+                # an own sensor is used without having to be chosen
+                self.screen.set_light_source(bid, self._source_lux())
+            elif bid == self.screen.light_source:
+                self.screen.set_lux(self._source_lux())
+            if known != (bid in self.lux):
+                self._publish_light_select()
 
     def publish_screen(self) -> None:
         """Publish the display state (called by Screen.on_change)."""
@@ -559,8 +665,14 @@ class MqttBridge:
             return
         sc = self.screen
         self._publish(self.screen_topic, "ON" if sc.on else "OFF", retain=True, qos=1)
-        self._publish(self.brightness_topic, str(sc.brightness_pct), retain=True, qos=1)
+        # with automatic brightness on, this is the value currently in effect
+        self._publish(self.brightness_topic, str(sc.effective_pct), retain=True, qos=1)
         self._publish(self.screen_timeout_topic, str(sc.timeout_min), retain=True, qos=1)
+        self._publish(self.auto_topic, "ON" if sc.auto_enabled else "OFF", retain=True, qos=1)
+        self._publish(f"{self.auto_topic}/min", str(sc.auto_min), retain=True, qos=1)
+        self._publish(f"{self.auto_topic}/max", str(sc.auto_max), retain=True, qos=1)
+        self._publish(f"{self.auto_topic}/full_lux", str(sc.auto_full_lux), retain=True, qos=1)
+        self._publish_light_select()
 
     def _on_screen_message(self, topic: str, v: str) -> bool:
         if not self._has_screen:
@@ -575,9 +687,33 @@ class MqttBridge:
             n = _to_int(v)
             if n is not None:
                 self.screen.set_timeout(n)
+        elif topic == f"{self.auto_topic}/set":
+            self.screen.set_auto(enabled=v.upper() == "ON")
+            log.i("Helligkeit automatisch " + ("an" if self.screen.auto_enabled else "aus"))
+        elif topic in (f"{self.auto_topic}/min/set", f"{self.auto_topic}/max/set", f"{self.auto_topic}/full_lux/set"):
+            n = _to_int(v)
+            if n is not None:
+                key = topic.split("/")[-2]
+                self.screen.set_auto(**{"min_pct" if key == "min" else "max_pct" if key == "max" else "full_lux": n})
+        elif topic == f"{self.light_source_topic}/set":
+            self.select_light_source(v)
         else:
             return False
         return True
+
+    def select_light_source(self, choice: str) -> None:
+        """Choose the light sensor by bridge name or id ("" / "Kein Sensor" = none)."""
+        if not self._has_screen:
+            return
+        c = choice.strip()
+        if not c or c == self.NO_LIGHT_SOURCE:
+            bid = ""
+        else:
+            ids = set(self.bridges) | set(self.lux) | {self.bridge_id}
+            bid = next((b for b in sorted(ids) if c in (b, self._bridge_label(b))), slug(c))
+        self.screen.light_source = bid
+        self.screen.set_light_source(bid, self._source_lux())
+        log.i(f"Lichtsensor: {self._bridge_label(bid) if bid else self.NO_LIGHT_SOURCE}")
 
     # ================================================================= lamp assignment
 
@@ -912,6 +1048,12 @@ class MqttBridge:
         if self._has_screen:
             settings["screen_timeout"] = self.screen.timeout_min
             settings["screen_brightness"] = self.screen.brightness_pct
+            settings["screen_auto_brightness"] = self.screen.auto_enabled
+            settings["auto_brightness_min"] = self.screen.auto_min
+            settings["auto_brightness_max"] = self.screen.auto_max
+            settings["auto_brightness_full_lux"] = self.screen.auto_full_lux
+            settings["light_source"] = self.screen.light_source
+            settings["light_sources"] = self._light_sources()
         try:
             dev = device_info()
         except Exception:  # noqa: BLE001
@@ -1037,6 +1179,9 @@ class MqttBridge:
             return
 
         parts = topic.split("/")
+        if len(parts) == 4 and parts[1] == "bridge" and parts[3] == "illuminance":
+            self._on_illuminance(parts[2], v)
+            return
         # eglo_bridge/bridge/<bid>/status|info
         if len(parts) == 4 and parts[1] == "bridge":
             bid = parts[2]
@@ -1060,6 +1205,10 @@ class MqttBridge:
                         b.mic = bool(o.get("mic", True))
                 except (ValueError, AttributeError):
                     pass
+            if self._has_screen and bid == self.screen.light_source:
+                # the bridge with the chosen light sensor came or went, or was renamed
+                self.screen.set_lux(self._source_lux())
+                self._publish_light_select()
             self._recompute()
             return
         if len(parts) < 4 or parts[1] != "light":

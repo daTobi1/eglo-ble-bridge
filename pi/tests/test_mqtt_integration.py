@@ -192,6 +192,36 @@ def test_bridge_end_to_end(broker, tmp_path, monkeypatch):
             await _wait(lambda: Config.load(cfg.path).screenTimeout == 5, timeout=5)
             assert Config.load(cfg.path).screenBrightness == 40
 
+            # automatic brightness from the light sensor of another bridge (a tablet)
+            sel = "homeassistant/select/eglo_bridge_pi_kueche_light_source/config"
+            await _wait(lambda: sel in ha.msgs)
+            assert json.loads(ha.msgs[sel])["options"] == ["Kein Sensor"]
+            ha.pub("eglo_bridge/bridge/tablet_wz/info", json.dumps({"name": "Tablet Wohnzimmer"}), retain=True)
+            ha.pub("eglo_bridge/bridge/tablet_wz/status", "online", retain=True)
+            ha.pub("eglo_bridge/bridge/tablet_wz/illuminance", "600", retain=True)
+            await _wait(lambda: json.loads(ha.msgs[sel])["options"] == ["Kein Sensor", "Tablet Wohnzimmer"])
+            ha.pub("eglo_bridge/bridge/pi_kueche/light_source/set", "Tablet Wohnzimmer")
+            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/light_source") == "Tablet Wohnzimmer")
+            # chosen, but the automatic is still off: the fixed 40 % stay
+            assert (bl / "brightness").read_text() == "102"
+            ha.pub("eglo_bridge/bridge/pi_kueche/auto_brightness/set", "ON")
+            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "100")
+            assert (bl / "brightness").read_text() == "255"
+            ha.pub("eglo_bridge/bridge/tablet_wz/illuminance", "0", retain=True)
+            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "5")
+            ha.pub("eglo_bridge/bridge/pi_kueche/auto_brightness/min/set", "20")
+            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "20")
+            # the tablet goes offline -> back to the fixed brightness
+            ha.pub("eglo_bridge/bridge/tablet_wz/status", "offline", retain=True)
+            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "40")
+            ha.pub("eglo_bridge/bridge/tablet_wz/status", "online", retain=True)
+            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "20")
+            await _wait(lambda: Config.load(cfg.path).lightSource == "tablet_wz", timeout=5)
+            saved = Config.load(cfg.path)
+            assert saved.screenAutoBrightness and saved.autoBrightnessMin == 20 and saved.screenBrightness == 40
+            ha.pub("eglo_bridge/bridge/pi_kueche/auto_brightness/set", "OFF")
+            await _wait(lambda: ha.msgs.get("eglo_bridge/bridge/pi_kueche/brightness") == "40")
+
             # HA button "reconnect"
             ha.pub("eglo_bridge/bridge/pi_kueche/cmd", "reconnect")
             await _wait(lambda: "Neuverbindung" in " ".join(entry.log.snapshot()[-20:]))
