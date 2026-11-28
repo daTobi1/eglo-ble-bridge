@@ -1,0 +1,73 @@
+import asyncio, json, os, subprocess, sys, time
+from playwright.async_api import async_playwright
+PORT = 8768
+srv = subprocess.Popen([sys.executable, 'serve.py', str(PORT)])
+time.sleep(0.8)
+B = f'http://127.0.0.1:{PORT}'
+async def main():
+    errs = []
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])
+        pg = await b.new_page(viewport={'width': 1100, 'height': 900})
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
+        # --- Grundriss: Anzeige, Tippen, Editor
+        await pg.goto(B + '/x?w=grundriss'); await pg.wait_for_function('window.ready'); await pg.wait_for_timeout(600)
+        await pg.screenshot(path='shots/grundriss.png')
+        card = pg.locator('satelliten-grundriss-card')
+        await card.locator('.el[data-i="0"]').click()   # Küche aus
+        await pg.wait_for_timeout(300)
+        print('toggle', await pg.evaluate("hass.calls.filter(c=>c[0]==='service').map(c=>c.slice(1,3).join('.')+' '+c[3].entity_id)"))
+        await card.locator('#pen').click(); await pg.wait_for_timeout(200)
+        await card.locator('#badd').click(); await pg.wait_for_timeout(200)
+        await card.locator('#q').fill('kaffee'); await pg.wait_for_timeout(200)
+        await card.locator('.picker .it').first.click(); await pg.wait_for_timeout(300)
+        await pg.screenshot(path='shots/grundriss-editor.png')
+        # ziehen: neues Element (Index 2) auf die Höhe der Küche (y=40) -> Einrasten
+        box = await card.locator('.el[data-i="2"]').bounding_box()
+        plan = await card.locator('#plan').bounding_box()
+        tx, ty = plan['x'] + plan['width'] * 0.50, plan['y'] + plan['height'] * 0.402
+        await pg.mouse.move(box['x'] + box['width']/2, box['y'] + box['height']/2); await pg.mouse.down()
+        await pg.mouse.move(tx, ty, steps=8); await pg.mouse.up(); await pg.wait_for_timeout(200)
+        await card.locator('#bsave').click(); await pg.wait_for_timeout(500)
+        saved = await pg.evaluate("hass.lovelace['grundriss-test'].views[0].cards[0].elements")
+        print('saved', json.dumps(saved))
+        assert saved[2] == {'entity': 'switch.kaffee', 'x': 50, 'y': 40}, saved
+        # --- Helligkeit
+        await pg.goto(B + '/x?w=hell&lux=40'); await pg.wait_for_function('window.ready'); await pg.wait_for_timeout(800)
+        await pg.screenshot(path='shots/helligkeit.png', full_page=True)
+        # --- Schoner mit Helligkeitsknopf
+        await pg.goto(B + '/x?w=schoner'); await pg.evaluate("localStorage.setItem('haSatellit','tablet_k')")
+        await pg.set_viewport_size({'width': 1280, 'height': 800})
+        await pg.goto(B + '/x?w=schoner'); await pg.wait_for_function('window.ready'); await pg.wait_for_timeout(1200)
+        sc = pg.locator('satelliten-schoner-card')
+        await sc.locator('#bright').click(force=True); await pg.wait_for_timeout(300)
+        await pg.screenshot(path='shots/schoner-helligkeit.png')
+        await sc.locator('#bauto').click(force=True); await pg.wait_for_timeout(300)
+        auto = await pg.evaluate("hass.states['switch.tk_auto'].state")
+        print('auto', auto); assert auto == 'off'
+        # --- Panel
+        await pg.set_viewport_size({'width': 1100, 'height': 900})
+        await pg.goto(B + '/ha-satelliten?w=panel'); await pg.wait_for_function('window.ready'); await pg.wait_for_timeout(900)
+        panel = pg.locator('ha-satelliten-panel')
+        await pg.screenshot(path='shots/panel-satelliten.png', full_page=True)
+        await panel.locator('.tabs button[data-t=schoner]').click(); await pg.wait_for_timeout(500)
+        await pg.screenshot(path='shots/panel-schoner.png', full_page=True)
+        await panel.locator('#idle_minutes').fill('7'); await panel.locator('#ssave').click(); await pg.wait_for_timeout(300)
+        print('settings', await pg.evaluate("hass.calls.filter(c=>c[0]==='ws'&&c[1].type==='ha_satelliten/config/update').map(c=>c[1].settings.idle_minutes)"))
+        await panel.locator('.tabs button[data-t=dashboards]').click(); await pg.wait_for_timeout(500)
+        await pg.screenshot(path='shots/panel-dashboards.png', full_page=True)
+        await panel.locator('#ntitle').fill('Unser Haus')
+        await panel.locator('#nimg').set_input_files('plan.svg')
+        await panel.locator('#ncreate').click(); await pg.wait_for_timeout(800)
+        print('created', await pg.evaluate("Object.keys(hass.lovelace)"), pg.url.split('/',3)[3])
+        print('calls', await pg.evaluate("JSON.stringify(hass.calls.filter(c=>c[0]==='ws').slice(-6).map(c=>c[1].type+' '+(c[1].url_path||'')))"))
+        nd = await pg.evaluate("JSON.stringify(hass.lovelace[Object.keys(hass.lovelace).pop()].views.map(v=>[v.path, v.cards[0].type, (v.cards[0].card||{}).image, ((v.cards[0].card||{}).elements||[]).length]))")
+        print('views', nd)
+        assert '"schoner","custom:satelliten-schoner-card"' in nd and '/api/image/serve/img1/original' in nd
+        await b.close()
+    print('ERRORS', errs)
+    assert not errs, errs
+import os; os.makedirs('shots', exist_ok=True)
+try: asyncio.run(main())
+finally: srv.terminate()

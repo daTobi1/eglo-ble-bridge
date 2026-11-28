@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#111;color:#eee;font-family:sans-serif}</style></head>
+<body>
+<home-assistant></home-assistant>
+<div id="host" style="width:1000px;padding:10px"></div>
+<script type="module">
+import { makeHass } from './fakehass.js';
+customElements.define('ha-icon', class extends HTMLElement { set icon(v) { this.textContent = String(v || '').replace('mdi:', '').slice(0, 2).toUpperCase(); this.style.cssText = 'font:700 12px sans-serif'; } });
+const q = new URLSearchParams(location.search);
+const hass = makeHass({ admin: q.get('admin') !== '0', lux: Number(q.get('lux') || 3) });
+window.hass = hass;
+document.querySelector('home-assistant').hass = hass;
+window.loadCardHelpers = async () => ({ createCardElement: async (c) => { const el = document.createElement(c.type.replace('custom:', '')); el.setConfig(c); el.hass = hass; return el; } });
+await import('/ha/ha-satelliten.js');
+const what = q.get('w');
+const host = document.getElementById('host');
+let el;
+if (what === 'panel') { await import('/ha/panel.js'); el = document.createElement('ha-satelliten-panel'); host.style.width = '1100px'; host.style.height = '900px'; }
+else if (what === 'hell') { el = document.createElement('satelliten-helligkeit-card'); el.setConfig({ satellites: ['tablet_k', 'pi_flur'] }); }
+else if (what === 'schoner') { history.replaceState(null, '', '/grundriss-test/schoner' + location.search); el = document.createElement('satelliten-schoner-card'); el.setConfig({}); }
+else { history.replaceState(null, '', '/grundriss-test/grundriss' + location.search); el = document.createElement('satelliten-grundriss-card'); el.setConfig(JSON.parse(JSON.stringify(hass.lovelace['grundriss-test'].views[0].cards[0]))); }
+host.append(el);
+el.hass = hass;
+window.card = el;
+setInterval(() => { el.hass = { ...hass }; }, 500);
+window.ready = true;
+</script></body></html>

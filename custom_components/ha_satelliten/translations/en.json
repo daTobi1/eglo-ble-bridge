@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HA Satelliten",
+        "description": "Sets up the screensaver, the floor plan card with its editor and the brightness controls for wall tablets. Settings are in the sidebar under \"HA Satelliten\" afterwards."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "HA Satelliten is already set up."
+    }
+  }
+}

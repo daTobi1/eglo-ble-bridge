@@ -1,0 +1,44 @@
+name: HA-Integration (HA Satelliten)
+
+on:
+  push:
+    branches: [main]
+    paths: ["custom_components/**", "tests_integration/**", "frontend_test/**", "hacs.json", ".github/workflows/integration.yml"]
+  pull_request:
+    paths: ["custom_components/**", "tests_integration/**", "frontend_test/**", "hacs.json", ".github/workflows/integration.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pytest-homeassistant-custom-component home-assistant-frontend
+      - run: pytest -q
+        working-directory: tests_integration
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax der Module
+        run: for f in custom_components/ha_satelliten/frontend/*.js; do cp "$f" /tmp/m.mjs && node --check /tmp/m.mjs || exit 1; done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install playwright
+      - name: Karten, Editor und Panel im Browser
+        run: python run.py
+        working-directory: frontend_test
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+          ignore: brands
