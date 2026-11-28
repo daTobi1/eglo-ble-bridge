@@ -86,7 +86,7 @@ class McpServer(private val mqttProvider: () -> MqttBridge?, private val port: I
                 method == "GET" && (path == "" || path == "/mcp") -> {
                     val m = mqttProvider()
                     respond(out, 200, "text/plain; charset=utf-8",
-                        "EGLO Bridge MCP – ${m?.bridgeName ?: "-"}, MQTT ${if (m?.connected == true) "verbunden" else "nicht verbunden"}\n" +
+                        "HA Satellit MCP – ${m?.bridgeName ?: "-"}, MQTT ${if (m?.connected == true) "verbunden" else "nicht verbunden"}\n" +
                             "MCP-Endpunkt: POST http://<diese-IP>:$port/mcp\n")
                 }
                 method == "POST" && path == "/mcp" -> {
@@ -143,7 +143,7 @@ class McpServer(private val mqttProvider: () -> MqttBridge?, private val port: I
             "initialize" -> JSONObject()
                 .put("protocolVersion", params.optString("protocolVersion").ifEmpty { "2025-06-18" })
                 .put("capabilities", JSONObject().put("tools", JSONObject()))
-                .put("serverInfo", JSONObject().put("name", "eglo-bridge").put("version", mqttProvider()?.version ?: "?"))
+                .put("serverInfo", JSONObject().put("name", "ha-satellit").put("version", mqttProvider()?.version ?: "?"))
                 .put("instructions", "Steuert EGLO-Connect-Lampen und richtet die EGLO-BLE-Bridges ein (Tablets, Raspberry Pi). " +
                     "Lampen und Bridges per Name, Teilname oder ID. Beginne mit eglo_overview.")
             "ping" -> JSONObject()

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "eglo-ble-bridge"
+rootProject.name = "ha-satelliten"
 include(":app")

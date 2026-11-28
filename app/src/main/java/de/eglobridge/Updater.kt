@@ -12,12 +12,12 @@ import java.net.URL
 
 /**
  * Self-update from the GitHub release "latest" of the repository.
- * The CI publishes eglo-ble-bridge.apk and version.json there.
+ * The CI publishes ha-satelliten.apk and version.json there.
  */
 object Updater {
-    private const val BASE = "https://github.com/daTobi1/eglo-ble-bridge/releases/download/latest/"
+    private const val BASE = "https://github.com/daTobi1/ha-satelliten/releases/download/latest/"
     private const val VERSION_URL = BASE + "version.json"
-    private const val APK_URL = BASE + "eglo-ble-bridge.apk"
+    private const val APK_URL = BASE + "ha-satelliten.apk"
     const val ACTION_INSTALL_STATUS = "de.eglobridge.INSTALL_STATUS"
 
     data class Info(val versionCode: Int, val versionName: String, val notes: String)
@@ -43,7 +43,7 @@ object Updater {
             c.instanceFollowRedirects = false
             c.connectTimeout = 15000
             c.readTimeout = 30000
-            c.setRequestProperty("User-Agent", "eglo-ble-bridge")
+            c.setRequestProperty("User-Agent", "ha-satelliten")
             val code = c.responseCode
             if (code in 300..399) {
                 val loc = c.getHeaderField("Location") ?: throw Exception("Redirect ohne Ziel")

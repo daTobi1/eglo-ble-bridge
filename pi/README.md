@@ -1,4 +1,4 @@
-# EGLO BLE Bridge für Raspberry Pi / Linux
+# HA Satelliten für Raspberry Pi / Linux
 
 Die gleiche Brücke wie die Android-App: Sie verbindet EGLO-Connect/AwoX-Bluetooth-Mesh-Lampen mit Home Assistant (MQTT Discovery). Sie läuft hier als Linux-Dienst auf einem Raspberry Pi (oder jedem Linux mit BlueZ).
 
@@ -15,8 +15,8 @@ Nicht enthalten (gibt es nur auf dem Tablet): Kiosk-Browser, Akku-Sensoren. Als 
 
 ```bash
 sudo apt install -y git
-git clone https://github.com/daTobi1/eglo-ble-bridge
-cd eglo-ble-bridge/pi
+git clone https://github.com/daTobi1/ha-satelliten
+cd ha-satelliten/pi
 sudo ./install.sh
 ```
 

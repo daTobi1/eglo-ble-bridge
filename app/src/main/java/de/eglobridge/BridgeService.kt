@@ -125,7 +125,7 @@ class BridgeService : Service(), MeshListener {
         val version = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
         } catch (_: Exception) { "?" }
-        BridgeLog.i("EGLO Bridge $version gestartet")
+        BridgeLog.i("HA Satelliten $version gestartet")
         BridgeLog.verbose = cfg.debugLog
         val m = MeshManager(this, handler, this)
         mesh = m
@@ -282,7 +282,7 @@ class BridgeService : Service(), MeshListener {
     }
 
     /**
-     * Settings sent over MQTT (`eglo_bridge/bridge/<id>/config/set`, JSON). Unknown keys are ignored.
+     * Settings sent over MQTT (`ha_satelliten/bridge/<id>/config/set`, JSON). Unknown keys are ignored.
      * MQTT changes are only saved after a test connection with the new values worked, so a typo
      * cannot cut the tablet off.
      */
@@ -494,7 +494,7 @@ class BridgeService : Service(), MeshListener {
             if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
         )
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        val n = b.setContentTitle("EGLO Bridge: Update verfügbar")
+        val n = b.setContentTitle("HA Satelliten: Update verfügbar")
             .setContentText("Version ${info.versionName} – zum Installieren tippen")
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentIntent(pi)
@@ -553,7 +553,7 @@ class BridgeService : Service(), MeshListener {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "EGLO Bridge", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "HA Satelliten", NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -565,7 +565,7 @@ class BridgeService : Service(), MeshListener {
             if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
         )
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        return b.setContentTitle("EGLO Bridge")
+        return b.setContentTitle("HA Satelliten")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentIntent(pi)

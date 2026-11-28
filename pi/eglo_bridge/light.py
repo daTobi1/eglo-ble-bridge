@@ -3,7 +3,7 @@
 Port of ``AmbientLight.kt`` of the Android app, so a Pi panel dims exactly like a tablet.
 
 The Pi's touch display has no light sensor of its own. The light level therefore comes from
-any bridge that reports one over MQTT (``eglo_bridge/bridge/<id>/illuminance``, e.g. a tablet
+any bridge that reports one over MQTT (``ha_satelliten/bridge/<id>/illuminance``, e.g. a tablet
 in the next room) - chosen in Home Assistant with the select "Lichtsensor". If a sensor is
 wired to the Pi itself (IIO driver, e.g. BH1750, TSL2561, VEML7700), the bridge reports it the
 same way and it shows up in that list like any other.

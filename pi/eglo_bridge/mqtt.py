@@ -33,7 +33,7 @@ from .lights import (EFFECT_MUSIC, EFFECT_NONE, EFFECTS, MAX_K, MIN_K, LightCont
 from .mesh import MeshManager
 from .sched import Scheduler
 
-BASE = "eglo_bridge"
+BASE = "ha_satelliten"
 MUSIC = f"{BASE}/music"
 MUSIC_SET = f"{BASE}/music/set"
 MUSIC_FRAME = f"{BASE}/music/frame"
@@ -120,7 +120,7 @@ def test_connection(host: str, port: int, user: str, password: str) -> bool:
     import threading
     ok = threading.Event()
     done = threading.Event()
-    c = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id=f"eglo-bridge-test-{int(time.time()) % 100000}")
+    c = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id=f"ha-satellit-test-{int(time.time()) % 100000}")
     if user:
         c.username_pw_set(user, password)
 
@@ -290,7 +290,7 @@ class MqttBridge:
         self._connected = False
 
     def _connect(self, cfg: Config) -> None:
-        client_id = f"eglo-bridge-{self.bridge_id}-{int(time.time() * 1000) % 100000}"
+        client_id = f"ha-satellit-{self.bridge_id}-{int(time.time() * 1000) % 100000}"
         c = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id=client_id, clean_session=True)
         c.max_inflight_messages_set(200)
         c.reconnect_delay_set(1, 15)
@@ -401,11 +401,11 @@ class MqttBridge:
 
     @property
     def _bridge_device(self) -> dict:
-        return {"identifiers": [f"eglo_bridge_{self.bridge_id}"], "name": f"EGLO Bridge {self.bridge_name}",
-                "manufacturer": "eglo-ble-bridge", "model": _hw_model(), "sw_version": self.version}
+        return {"identifiers": [f"eglo_bridge_{self.bridge_id}"], "name": f"HA Satellit {self.bridge_name}",
+                "manufacturer": "HA Satelliten", "model": _hw_model(), "sw_version": self.version}
 
     _global_device = {"identifiers": ["eglo_bridge_global"], "name": "EGLO Musik & Effekte",
-                      "manufacturer": "eglo-ble-bridge", "model": "Gemeinsame Steuerung"}
+                      "manufacturer": "HA Satelliten", "model": "Gemeinsame Steuerung"}
 
     @staticmethod
     def _color_modes(d: MeshDevice) -> list[str]:
@@ -1030,7 +1030,7 @@ class MqttBridge:
         self._pub_json(self.update_topic, {
             "installed_version": self.version,
             "latest_version": self.latest_version or self.version,
-            "title": "EGLO Bridge (Raspberry Pi)",
+            "title": "HA Satellit (Raspberry Pi)",
             "release_url": RELEASE_URL,
             "in_progress": self.update_in_progress,
         })
@@ -1182,7 +1182,7 @@ class MqttBridge:
         if len(parts) == 4 and parts[1] == "bridge" and parts[3] == "illuminance":
             self._on_illuminance(parts[2], v)
             return
-        # eglo_bridge/bridge/<bid>/status|info
+        # ha_satelliten/bridge/<bid>/status|info
         if len(parts) == 4 and parts[1] == "bridge":
             bid = parts[2]
             b = self.bridges.setdefault(bid, BridgeInfo(bid, False))
