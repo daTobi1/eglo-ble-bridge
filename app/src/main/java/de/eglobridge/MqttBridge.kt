@@ -126,6 +126,10 @@ class MqttBridge(
     private val batteryTopic = "$bTopic/battery"
     private val chargingTopic = "$bTopic/charging"
     private val illuminanceTopic = "$bTopic/illuminance"
+    private val autoBrightTopic = "$bTopic/auto_brightness"
+    private val autoMinTopic = "$autoBrightTopic/min"
+    private val autoMaxTopic = "$autoBrightTopic/max"
+    private val autoLuxTopic = "$autoBrightTopic/full_lux"
     /** Whether the tablet has an ambient light sensor (the HA entity only exists if it does). */
     @Volatile var hasLightSensor: () -> Boolean = { false }
     /** Last reported value, sent again after every (re)connect. */
@@ -217,6 +221,10 @@ class MqttBridge(
                 .put("kiosk_url", c.kioskUrl)
                 .put("kiosk_screen_timeout", c.kioskScreenTimeout)
                 .put("kiosk_brightness", c.kioskBrightness)
+                .put("kiosk_auto_brightness", c.kioskAutoBrightness)
+                .put("kiosk_auto_brightness_min", c.autoBrightnessMin)
+                .put("kiosk_auto_brightness_max", c.autoBrightnessMax)
+                .put("kiosk_auto_brightness_full_lux", c.autoBrightnessFullLux)
                 .put("assistant_access", c.assistantAccess)
                 .put("voice_enabled", c.voiceEnabled)
                 .put("mic_source", c.micSource)
@@ -325,11 +333,12 @@ class MqttBridge(
             c.subscribe(arrayOf(
                 "$BASE/bridge/+/status", "$BASE/bridge/+/info", cmdTopic, debugSet, updateInstall,
                 "$screenTopic/set", "$brightTopic/set", "$timeoutTopic/set", "$urlTopic/set", "$kioskModeTopic/set",
+                "$autoBrightTopic/set", "$autoBrightTopic/+/set",
                 "$BASE/light/#", "$BASE/music/#", SENS, SENS_SET, SPEED, SPEED_SET,
                 "$FIRE_SPEED/#", "$FIRE_STRENGTH/#", "$FIRE_BRIGHT/#",
                 "$lampAssign/+/set", "$allAssign/set", configSet,
                 "$BASE/bridge/+/state", "$BASE/bridge/+/config"
-            ), IntArray(24))
+            ), IntArray(26))
         } catch (t: Throwable) {
             BridgeLog.e("MQTT-Subscribe fehlgeschlagen", t)
         }
@@ -683,6 +692,36 @@ class MqttBridge(
                 .put("unit_of_measurement", "lx")
                 .put("state_class", "measurement")
                 .put("suggested_display_precision", 0)
+                .put("device", bridgeDevice).toString()
+            else "", retain = true, qos = 1)
+        // automatic screen brightness (only with a light sensor)
+        val light = hasLightSensor()
+        publish("homeassistant/switch/eglo_bridge_${bridgeId}_auto_brightness/config",
+            if (light) JSONObject()
+                .put("name", "Helligkeit automatisch")
+                .put("unique_id", "eglo_bridge_${bridgeId}_auto_brightness")
+                .put("command_topic", "$autoBrightTopic/set")
+                .put("state_topic", autoBrightTopic)
+                .put("availability_topic", avail)
+                .put("icon", "mdi:brightness-auto")
+                .put("device", bridgeDevice).toString()
+            else "", retain = true, qos = 1)
+        for (n in listOf(
+            arrayOf("min", "Helligkeit bei Dunkelheit", autoMinTopic, AmbientLight.MIN_PCT_LOW, AmbientLight.MIN_PCT_HIGH, 1, "%", "mdi:brightness-4"),
+            arrayOf("max", "Helligkeit bei hellem Raum", autoMaxTopic, AmbientLight.MAX_PCT_LOW, AmbientLight.MAX_PCT_HIGH, 1, "%", "mdi:brightness-7"),
+            arrayOf("full_lux", "Volle Helligkeit ab", autoLuxTopic, AmbientLight.FULL_LUX_LOW, AmbientLight.FULL_LUX_HIGH, 50, "lx", "mdi:white-balance-sunny")
+        )) publish("homeassistant/number/eglo_bridge_${bridgeId}_auto_brightness_${n[0]}/config",
+            if (light) JSONObject()
+                .put("name", n[1])
+                .put("unique_id", "eglo_bridge_${bridgeId}_auto_brightness_${n[0]}")
+                .put("command_topic", "${n[2]}/set")
+                .put("state_topic", n[2])
+                .put("availability_topic", avail)
+                .put("min", n[3]).put("max", n[4]).put("step", n[5])
+                .put("unit_of_measurement", n[6])
+                .put("mode", "slider")
+                .put("icon", n[7])
+                .put("entity_category", "config")
                 .put("device", bridgeDevice).toString()
             else "", retain = true, qos = 1)
         publish("homeassistant/switch/eglo_bridge_${bridgeId}_kiosk_mode/config", JSONObject()
@@ -1085,7 +1124,12 @@ class MqttBridge(
     private fun publishKiosk() {
         val c = config ?: return
         publish(screenTopic, if (KioskControl.screenOn) "ON" else "OFF", retain = true)
-        publish(brightTopic, c.kioskBrightness.toString(), retain = true)
+        // with automatic brightness on, this is the value currently in effect
+        publish(brightTopic, KioskControl.brightness(c).toString(), retain = true)
+        publish(autoBrightTopic, if (c.kioskAutoBrightness) "ON" else "OFF", retain = true)
+        publish(autoMinTopic, c.autoBrightnessMin.toString(), retain = true)
+        publish(autoMaxTopic, c.autoBrightnessMax.toString(), retain = true)
+        publish(autoLuxTopic, c.autoBrightnessFullLux.toString(), retain = true)
         publish(timeoutTopic, c.kioskScreenTimeout.toString(), retain = true)
         publish(urlTopic, c.kioskUrl, retain = true)
         publish(kioskTopic, if (KioskControl.visible) "ON" else "OFF", retain = true)
@@ -1178,8 +1222,29 @@ class MqttBridge(
             }
             "$brightTopic/set" -> {
                 val n = v.toFloatOrNull()?.toInt()?.coerceIn(1, 100) ?: return
-                config?.kioskBrightness = n
-                mainHandler.post { KioskControl.ui?.setBrightness(n) }
+                // the fixed value; while automatic brightness is on it is kept for later
+                val c = config ?: return
+                c.kioskBrightness = n
+                mainHandler.post { KioskControl.ui?.setBrightness(KioskControl.brightness(c)) }
+                publishKiosk()
+                return
+            }
+            "$autoBrightTopic/set" -> {
+                config?.kioskAutoBrightness = v.uppercase() == "ON"
+                BridgeLog.i("Helligkeit automatisch " + if (v.uppercase() == "ON") "an" else "aus")
+                onServiceCommand?.invoke("auto_brightness")
+                publishKiosk()
+                return
+            }
+            "$autoMinTopic/set", "$autoMaxTopic/set", "$autoLuxTopic/set" -> {
+                val n = v.toFloatOrNull()?.toInt() ?: return
+                val c = config ?: return
+                when (topic) {
+                    "$autoMinTopic/set" -> c.autoBrightnessMin = n.coerceIn(AmbientLight.MIN_PCT_LOW, AmbientLight.MIN_PCT_HIGH)
+                    "$autoMaxTopic/set" -> c.autoBrightnessMax = n.coerceIn(AmbientLight.MAX_PCT_LOW, AmbientLight.MAX_PCT_HIGH)
+                    else -> c.autoBrightnessFullLux = n.coerceIn(AmbientLight.FULL_LUX_LOW, AmbientLight.FULL_LUX_HIGH)
+                }
+                onServiceCommand?.invoke("auto_brightness")
                 publishKiosk()
                 return
             }

@@ -164,7 +164,27 @@ class BridgeService : Service(), MeshListener {
     private var lightListening = false
 
     private fun onLight(lux: Float) {
-        lightFilter.add(lux, SystemClock.elapsedRealtime())?.let { mqtt?.publishIlluminance(it) }
+        lightFilter.add(lux, SystemClock.elapsedRealtime())?.let {
+            mqtt?.publishIlluminance(it)
+            applyAutoBrightness()
+        }
+    }
+
+    /**
+     * Automatic screen brightness: follows the smoothed ambient light (same pace as the value
+     * reported to Home Assistant). Also called when its settings change. Bridge thread.
+     */
+    private fun applyAutoBrightness() {
+        val cfg = Config(this)
+        val before = KioskControl.autoBrightness
+        val lux = lightFilter.value
+        val target = if (!cfg.kioskAutoBrightness || lightSensor == null || lux.isNaN()) null else
+            AmbientLight.brightnessFor(lux, cfg.autoBrightnessMin, cfg.autoBrightnessMax, cfg.autoBrightnessFullLux)
+        if (target == before) return
+        KioskControl.autoBrightness = target
+        val show = KioskControl.brightness(cfg)
+        Handler(Looper.getMainLooper()).post { KioskControl.ui?.setBrightness(show) }
+        KioskControl.changed()   // publishes the brightness now in effect
     }
 
     private val lightListener = object : SensorEventListener {
@@ -209,6 +229,7 @@ class BridgeService : Service(), MeshListener {
 
     private fun stopLightSensor() {
         handler.removeCallbacks(lightTick)
+        KioskControl.autoBrightness = null
         if (lightListening) {
             try { sensorManager.unregisterListener(lightListener) } catch (_: Throwable) { }
             lightListening = false
@@ -280,8 +301,31 @@ class BridgeService : Service(), MeshListener {
         }
         if (o.has("kiosk_brightness")) {
             val b = o.optInt("kiosk_brightness").coerceIn(1, 100)
-            cfg.kioskBrightness = b; main.post { KioskControl.ui?.setBrightness(b) }; changed += "Helligkeit"
+            cfg.kioskBrightness = b
+            main.post { KioskControl.ui?.setBrightness(KioskControl.brightness(cfg)) }
+            changed += "Helligkeit"
         }
+        var auto = false
+        if (o.has("kiosk_auto_brightness")) {
+            cfg.kioskAutoBrightness = o.optBoolean("kiosk_auto_brightness")
+            changed += "Helligkeit automatisch " + if (cfg.kioskAutoBrightness) "an" else "aus"; auto = true
+        }
+        if (o.has("kiosk_auto_brightness_min")) {
+            cfg.autoBrightnessMin = o.optInt("kiosk_auto_brightness_min")
+                .coerceIn(AmbientLight.MIN_PCT_LOW, AmbientLight.MIN_PCT_HIGH)
+            changed += "Helligkeit bei Dunkelheit"; auto = true
+        }
+        if (o.has("kiosk_auto_brightness_max")) {
+            cfg.autoBrightnessMax = o.optInt("kiosk_auto_brightness_max")
+                .coerceIn(AmbientLight.MAX_PCT_LOW, AmbientLight.MAX_PCT_HIGH)
+            changed += "Helligkeit bei hellem Raum"; auto = true
+        }
+        if (o.has("kiosk_auto_brightness_full_lux")) {
+            cfg.autoBrightnessFullLux = o.optInt("kiosk_auto_brightness_full_lux")
+                .coerceIn(AmbientLight.FULL_LUX_LOW, AmbientLight.FULL_LUX_HIGH)
+            changed += "Volle Helligkeit ab"; auto = true
+        }
+        if (auto) applyAutoBrightness()
         if (o.has("kiosk_enabled")) {
             val on = o.optBoolean("kiosk_enabled")
             if (on != cfg.kioskEnabled || (on && KioskControl.ui == null)) {
@@ -358,6 +402,7 @@ class BridgeService : Service(), MeshListener {
     /** Commands that arrive from Home Assistant (the tablets run in kiosk mode). */
     private fun onServiceCommand(cmd: String) {
         when (cmd) {
+            "auto_brightness" -> applyAutoBrightness()
             "restart" -> {
                 BridgeLog.i("Neustart der Bridge (aus Home Assistant)")
                 stopBridge()

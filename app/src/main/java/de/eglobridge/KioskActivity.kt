@@ -172,7 +172,7 @@ class KioskActivity : Activity(), KioskControl.Ui {
         hideSystemUi()
         KioskControl.ui = this
         KioskControl.visible = true
-        setBrightness(cfg.kioskBrightness)
+        setBrightness(KioskControl.brightness(cfg))
         Updater.latest?.let { if (it.versionCode > Updater.currentVersionCode(this)) showUpdate(it) }
         if (KioskControl.wakeRequested) { KioskControl.wakeRequested = false; setScreen(true) }
         showVoice(KioskControl.voice)
@@ -207,7 +207,7 @@ class KioskActivity : Activity(), KioskControl.Ui {
         BridgeLog.i("Bildschirm wieder an: $reason")
         overlay.visibility = View.GONE
         KioskControl.screenOn = true
-        setBrightness(cfg.kioskBrightness)
+        setBrightness(KioskControl.brightness(cfg))
         lastTouch = SystemClock.elapsedRealtime()
     }
 
@@ -453,7 +453,7 @@ class KioskActivity : Activity(), KioskControl.Ui {
             // must be set before setBrightness(), which ignores calls while the screen is "off" –
             // otherwise the window stays at the 1 % used for "screen off"
             KioskControl.screenOn = true
-            setBrightness(cfg.kioskBrightness)
+            setBrightness(KioskControl.brightness(cfg))
             lastTouch = SystemClock.elapsedRealtime()
             restoreSystemTimeout()
         } else {

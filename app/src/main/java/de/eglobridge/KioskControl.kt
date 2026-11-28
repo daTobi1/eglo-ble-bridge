@@ -28,6 +28,13 @@ object KioskControl {
     @Volatile var visible = false
         set(v) { field = v; changed() }
 
+    /** Brightness (percent) the automatic regulation currently asks for; null = none yet / no sensor. */
+    @Volatile var autoBrightness: Int? = null
+
+    /** The brightness to show: the automatic value while that is switched on, else the fixed one. */
+    fun brightness(cfg: Config): Int =
+        (if (cfg.kioskAutoBrightness) autoBrightness else null) ?: cfg.kioskBrightness
+
     /** Called when kiosk state changed (screen on/off, visibility) so MQTT can publish it. */
     val listeners = CopyOnWriteArrayList<() -> Unit>()
 

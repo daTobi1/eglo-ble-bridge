@@ -190,7 +190,8 @@ class McpServer(private val mqttProvider: () -> MqttBridge?, private val port: I
             JSONObject().put("bridge", prop("string", "Name oder ID; leer = diese Bridge"))))
         .put(tool("eglo_configure_bridge",
             "Richtet eine Bridge ein. Schlüssel in settings: name, debug_log, kiosk_enabled, kiosk_url, kiosk_pin, kiosk_screen_timeout, " +
-                "kiosk_brightness, media_volume, screen_on (Tablet); screen_timeout, screen_brightness (Pi); mqtt_host, mqtt_port, mqtt_user, " +
+                "kiosk_brightness, kiosk_auto_brightness (true/false), kiosk_auto_brightness_min, kiosk_auto_brightness_max, " +
+                "kiosk_auto_brightness_full_lux, media_volume, screen_on (Tablet); screen_timeout, screen_brightness (Pi); mqtt_host, mqtt_port, mqtt_user, " +
                 "mqtt_password (werden nur nach erfolgreicher Testverbindung übernommen); awox_user, awox_password; reimport, restart. " +
                 "Umbenennen behält Gerät und Entitäten in Home Assistant.",
             JSONObject().put("bridge", prop("string", "Name oder ID; leer = diese Bridge"))
