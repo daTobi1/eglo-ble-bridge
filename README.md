@@ -6,6 +6,7 @@ Android-App, die ein altes Tablet zur **Brücke zwischen EGLO-Connect/AwoX-Bluet
 - meldet die Lampen per **MQTT Discovery** an Home Assistant (An/Aus, Helligkeit, Farbtemperatur, RGB)
 - läuft als Hintergrunddienst, startet nach Neustart automatisch
 - Diagnose-Entitäten in HA: Status, Log, Button „Neu verbinden“
+- meldet den Lichtsensor des Tablets als Sensor „Umgebungslicht“ (lx, geglättet) an HA – z. B. für die Bildschirmhelligkeit oder um Lampen nach Raumhelligkeit zu schalten
 
 > **Raspberry Pi / Linux:** Dieselbe Bridge gibt es auch als Linux-Dienst, siehe [`pi/`](pi/README.md). Pi und Tablets arbeiten zusammen; jede Lampe wird von der Bridge mit dem besten Empfang gesteuert.
 

@@ -1,0 +1,84 @@
+package de.eglobridge
+
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Smoothing for the tablet's ambient light sensor as plain logic (no Android classes), so it can
+ * be unit-tested. [BridgeService] feeds it the raw sensor values; what it returns is published to
+ * Home Assistant as "Umgebungslicht" (lx).
+ *
+ * The raw sensor jumps whenever someone walks past the tablet. The filter follows it with a short
+ * delay and only reports a new value when the light has really changed, so automations that
+ * follow it (screen brightness, lamps) do not flicker and the MQTT broker is not flooded.
+ */
+object AmbientLight {
+    /** Time constant of the smoothing: after this long about 2/3 of a jump has been followed. */
+    const val SMOOTH_MS = 3_000L
+    /** Shortest time between two reported values. */
+    const val MIN_INTERVAL_MS = 5_000L
+    /** Without a change the current value is repeated this often (keeps the HA entity fresh). */
+    const val REPEAT_MS = 5 * 60_000L
+    /** A change counts when it is at least this share of the last reported value … */
+    const val MIN_CHANGE_RATIO = 0.15f
+    /** … and at least this many lux (matters in the dark, where 15 % is next to nothing). */
+    const val MIN_CHANGE_LUX = 2f
+    /** The sensor only reports changes; the last raw value is fed again this often. */
+    const val TICK_MS = 5_000L
+
+    /** One decimal below 10 lx (the dark range is what dimming at night depends on), whole lux above. */
+    fun round(lux: Float): Float {
+        val v = max(0f, lux)
+        return if (v < 10f) (v * 10f).roundToInt() / 10f else v.roundToInt().toFloat()
+    }
+
+    /** Text for the MQTT state topic, e.g. "0.4" or "312". */
+    fun format(lux: Float): String {
+        val r = round(lux)
+        return if (r < 10f) r.toString() else r.toInt().toString()
+    }
+
+    fun isSignificant(lux: Float, reported: Float): Boolean {
+        val diff = abs(lux - reported)
+        return diff >= MIN_CHANGE_LUX && diff >= reported * MIN_CHANGE_RATIO
+    }
+
+    class Filter {
+        private var smoothed = Float.NaN
+        private var lastRaw = Float.NaN
+        private var lastSampleAt = 0L
+        private var reported = Float.NaN
+        private var reportedAt = 0L
+
+        /** The smoothed value, NaN before the first sample. */
+        val value: Float get() = smoothed
+
+        /**
+         * Feed one raw value. The sensor only reports changes, so the previous raw value is taken
+         * to have lasted until now (sample and hold); a new value only starts to count from here.
+         * That way a shadow of a few tenths of a second hardly moves the result, however long the
+         * light had been steady before.
+         * @return the value to report now, or null when nothing needs to be sent
+         */
+        fun add(lux: Float, nowMs: Long): Float? {
+            if (lux.isNaN() || lux < 0f) return null
+            if (smoothed.isNaN()) smoothed = lux else {
+                val dt = (nowMs - lastSampleAt).coerceAtLeast(0L)
+                val alpha = 1f - exp(-dt.toFloat() / SMOOTH_MS)
+                smoothed += alpha * (lastRaw - smoothed)
+            }
+            lastRaw = lux
+            lastSampleAt = nowMs
+            val since = nowMs - reportedAt
+            val send = reported.isNaN() ||
+                (since >= MIN_INTERVAL_MS && isSignificant(smoothed, reported)) ||
+                since >= REPEAT_MS
+            if (!send) return null
+            reported = round(smoothed)
+            reportedAt = nowMs
+            return reported
+        }
+    }
+}

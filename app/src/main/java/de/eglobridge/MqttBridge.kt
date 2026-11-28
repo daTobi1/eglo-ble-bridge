@@ -125,6 +125,11 @@ class MqttBridge(
     private val urlTopic = "$bTopic/url"
     private val batteryTopic = "$bTopic/battery"
     private val chargingTopic = "$bTopic/charging"
+    private val illuminanceTopic = "$bTopic/illuminance"
+    /** Whether the tablet has an ambient light sensor (the HA entity only exists if it does). */
+    @Volatile var hasLightSensor: () -> Boolean = { false }
+    /** Last reported value, sent again after every (re)connect. */
+    @Volatile private var lastIlluminance: String? = null
     private val kioskTopic = "$bTopic/kiosk"
     private val kioskModeTopic = "$bTopic/kiosk_mode"
     private var config: Config? = null
@@ -338,6 +343,7 @@ class MqttBridge(
         voiceMicPublished = ""
         publishVoiceMic()
         publishKiosk()
+        lastIlluminance?.let { publish(illuminanceTopic, it, retain = true) }
         publishConfig()
         publishUpdate(inProgress = false)
         cleanupLegacyDiscovery()
@@ -666,6 +672,19 @@ class MqttBridge(
             .put("device_class", "battery_charging")
             .put("entity_category", "diagnostic")
             .put("device", bridgeDevice).toString(), retain = true, qos = 1)
+        // deliberately no entity_category: a normal sensor, so lamps and other devices can follow it
+        publish("homeassistant/sensor/eglo_bridge_${bridgeId}_illuminance/config",
+            if (hasLightSensor()) JSONObject()
+                .put("name", "Umgebungslicht")
+                .put("unique_id", "eglo_bridge_${bridgeId}_illuminance")
+                .put("state_topic", illuminanceTopic)
+                .put("availability_topic", avail)
+                .put("device_class", "illuminance")
+                .put("unit_of_measurement", "lx")
+                .put("state_class", "measurement")
+                .put("suggested_display_precision", 0)
+                .put("device", bridgeDevice).toString()
+            else "", retain = true, qos = 1)
         publish("homeassistant/switch/eglo_bridge_${bridgeId}_kiosk_mode/config", JSONObject()
             .put("name", "Kiosk-Modus")
             .put("unique_id", "eglo_bridge_${bridgeId}_kiosk_mode")
@@ -1076,6 +1095,13 @@ class MqttBridge(
     fun publishBattery(percent: Int, charging: Boolean) {
         publish(batteryTopic, percent.toString(), retain = true)
         publish(chargingTopic, if (charging) "ON" else "OFF", retain = true)
+    }
+
+    /** Smoothed ambient light in lux, see [AmbientLight]. */
+    fun publishIlluminance(lux: Float) {
+        val text = AmbientLight.format(lux)
+        lastIlluminance = text
+        publish(illuminanceTopic, text, retain = true)
     }
 
     /** Install request from the kiosk update dialog. */
