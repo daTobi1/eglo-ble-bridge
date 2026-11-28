@@ -139,6 +139,7 @@ class BridgeService : Service(), MeshListener {
             it.onServiceCommand = { cmd -> handler.post { onServiceCommand(cmd) } }
             it.onConfigSet = { json -> handler.post { onConfigSet(json) } }
             it.deviceInfo = { DeviceInfo.collect(this) }
+            it.onLegacyFound = { json -> handler.post { onLegacyFound(json) } }
             it.hasLightSensor = { lightSensor != null }
             if (cfg.mcpEnabled) mcp.start()
             it.hasMicPermission = {
@@ -405,6 +406,31 @@ class BridgeService : Service(), MeshListener {
         if (o.optBoolean("reimport")) onServiceCommand("reimport")
         else if (restart || o.optBoolean("restart")) onServiceCommand("restart")
         else mqtt?.publishConfig()
+    }
+
+    /**
+     * Takes over what the old app („EGLO Bridge“) on this tablet had: its MQTT id (so Home Assistant
+     * keeps device, entities and history), its name and the dashboard settings. Passwords are not
+     * published, so MQTT and AwoX access stay as entered in the new app.
+     */
+    private fun onLegacyFound(o: org.json.JSONObject) {
+        val cfg = Config(this)
+        val id = o.optString("bridge_id")
+        val s = o.optJSONObject("settings") ?: org.json.JSONObject()
+        val set = org.json.JSONObject()
+        o.optString("name").takeIf { it.isNotBlank() }?.let { set.put("name", it) }
+        for (k in listOf("kiosk_url", "kiosk_screen_timeout", "kiosk_brightness", "kiosk_auto_brightness",
+                "kiosk_auto_brightness_min", "kiosk_auto_brightness_max", "kiosk_auto_brightness_full_lux",
+                "voice_enabled", "mic_source", "voice_noise_suppression", "voice_auto_gain",
+                "voice_volume_multiplier", "kiosk_enabled", "debug_log"))
+            if (s.has(k)) set.put(k, s.get(k))
+        if (cfg.awoxUser.isEmpty()) s.optString("awox_user").takeIf { it.isNotBlank() }?.let { set.put("awox_user", it) }
+        if (id.isNotEmpty() && id != cfg.bridgeId) {
+            cfg.adoptBridgeId(id)
+            BridgeLog.i("MQTT-ID übernommen: $id")
+        }
+        set.put("restart", true)
+        onConfigSet(set)
     }
 
     /** Commands that arrive from Home Assistant (the tablets run in kiosk mode). */

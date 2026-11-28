@@ -33,6 +33,8 @@ class MqttBridge(
 ) {
     companion object {
         const val BASE = "ha_satelliten"
+        /** MQTT base of the app before it was renamed („EGLO Bridge“) – only read once, to take over its settings. */
+        const val LEGACY_BASE = "eglo_bridge"
         const val MUSIC = "$BASE/music"
         const val MUSIC_SET = "$BASE/music/set"
         const val MUSIC_FRAME = "$BASE/music/frame"
@@ -112,6 +114,8 @@ class MqttBridge(
     @Volatile var onConfigSet: ((JSONObject) -> Unit)? = null
     /** Facts about the tablet (model, Android, WebView, IP …) for the retained config topic. */
     @Volatile var deviceInfo: () -> JSONObject = { JSONObject() }
+    /** Retained settings of the old app on this very tablet were found (see [Config.legacyChecked]). */
+    @Volatile var onLegacyFound: ((JSONObject) -> Unit)? = null
     private val configTopic = "$bTopic/config"
     private val configSet = "$bTopic/config/set"
     @Volatile var hasMicPermission: () -> Boolean = { true }
@@ -238,6 +242,26 @@ class MqttBridge(
         publish(configTopic, o.toString(), retain = true, qos = 1)
     }
 
+    /** Old app's retained config: ours if it was published from this tablet (same IP and model). */
+    private fun onLegacyConfig(v: String) {
+        val cfg = config ?: return
+        if (cfg.legacyChecked || v.isEmpty()) return
+        val o = try { JSONObject(v) } catch (_: Exception) { return }
+        if (o.optString("platform") != "android") return
+        val dev = o.optJSONObject("device") ?: return
+        val me = try { deviceInfo() } catch (_: Throwable) { return }
+        val ip = me.optString("ip")
+        if (ip.isEmpty() || dev.optString("ip") != ip || dev.optString("model") != android.os.Build.MODEL) return
+        val id = o.optString("bridge_id").ifEmpty { return }
+        cfg.legacyChecked = true
+        try { client?.unsubscribe("$LEGACY_BASE/bridge/+/config") } catch (_: Throwable) { }
+        // the old app is gone from this tablet: its retained messages would only confuse
+        for (t in listOf("config", "info", "status", "state", "illuminance"))
+            publish("$LEGACY_BASE/bridge/$id/$t", "", retain = true, qos = 1)
+        BridgeLog.i("Einstellungen der alten App „EGLO Bridge“ gefunden („${o.optString("name")}“, $id) – werden übernommen")
+        onLegacyFound?.invoke(o)
+    }
+
     fun stop() {
         KioskControl.listeners.remove(kioskListener)
         running = false
@@ -341,6 +365,17 @@ class MqttBridge(
             ), IntArray(26))
         } catch (t: Throwable) {
             BridgeLog.e("MQTT-Subscribe fehlgeschlagen", t)
+        }
+        if (config?.legacyChecked == false) {
+            try { c.subscribe("$LEGACY_BASE/bridge/+/config", 0) } catch (_: Throwable) { }
+            handler.postDelayed({
+                val cfg = config
+                if (cfg != null && !cfg.legacyChecked) {
+                    cfg.legacyChecked = true
+                    try { client?.unsubscribe("$LEGACY_BASE/bridge/+/config") } catch (_: Throwable) { }
+                    BridgeLog.i("Keine Einstellungen der alten App „EGLO Bridge“ für dieses Tablet gefunden")
+                }
+            }, 10000)
         }
         publish(avail, "online", retain = true, qos = 1)
         publish(info, JSONObject().put("name", bridgeName).put("version", version).put("mic", true)
@@ -1178,6 +1213,7 @@ class MqttBridge(
 
     private fun onMessage(topic: String, payload: String) {
         val v = payload.trim()
+        if (topic.startsWith("$LEGACY_BASE/bridge/") && topic.endsWith("/config")) { onLegacyConfig(v); return }
         if (topic == "$allAssign/set") { onAssignMessage(null, v.uppercase() == "ON"); return }
         if (topic.startsWith("$lampAssign/") && topic.endsWith("/set")) {
             topic.removePrefix("$lampAssign/").removeSuffix("/set").toIntOrNull()
