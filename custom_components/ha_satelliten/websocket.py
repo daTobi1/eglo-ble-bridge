@@ -84,7 +84,7 @@ def collect_satellites(hass: HomeAssistant) -> list[dict[str, Any]]:
                 sat["name"] = dev.name_by_user or dev.name or bid
                 sat["area_id"] = dev.area_id
     # only devices with a screen are satellites here (a bridge without display has no "screen")
-    return sorted((s for s in found.values() if "screen" in s["entities"] or "brightness" in s["entities"]),
+    return sorted((s for s in found.values() if "screen" in s["entities"]),
                   key=lambda s: s["name"].lower())
 
 
