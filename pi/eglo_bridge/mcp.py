@@ -44,7 +44,7 @@ TOOLS = [
     _tool("eglo_bridge_settings", "Einstellungen und Geräteinfo einer Bridge (ohne Passwörter).", {"bridge": BRIDGE_ARG}),
     _tool("eglo_configure_bridge",
           "Richtet eine Bridge ein. Schlüssel in settings: name, debug_log, kiosk_enabled, kiosk_url, kiosk_pin, "
-          "kiosk_screen_timeout, kiosk_brightness, media_volume, screen_on (Tablet); screen_timeout, screen_brightness (Pi); "
+          "kiosk_screen_timeout, kiosk_brightness, media_volume, screen_on (Tablet); screen_timeout, screen_brightness, screen_auto_brightness, auto_brightness_min, auto_brightness_max, auto_brightness_full_lux, light_source (Pi; light_source = Name oder ID der Bridge mit Lichtsensor); "
           "mqtt_host, mqtt_port, mqtt_user, mqtt_password (werden nur nach erfolgreicher Testverbindung übernommen); "
           "awox_user, awox_password; reimport, restart. Umbenennen behält Gerät und Entitäten in Home Assistant.",
           {"bridge": BRIDGE_ARG, "settings": _p("object", "zu ändernde Einstellungen")}, ["settings"]),

@@ -52,6 +52,11 @@ Hat der Pi ein Display mit steuerbarer Hintergrundbeleuchtung (offizielles Raspb
 | **Bildschirm** (Schalter) | Hintergrundbeleuchtung an/aus, z. B. per Automation (Bewegungsmelder, Türklingel, Babyphone) |
 | **Bildschirmhelligkeit** (1–100 %) | Helligkeit des Displays |
 | **Bildschirm aus nach** (0–120 min) | Ohne Berührung geht das Licht nach dieser Zeit aus; `0` = nie |
+| **Helligkeit automatisch** (Schalter) | Die Helligkeit folgt dem Umgebungslicht statt dem festen Wert |
+| **Lichtsensor** (Auswahl) | Wessen Lichtsensor benutzt wird: jede Bridge, die „Umgebungslicht“ meldet (z. B. ein Tablet im Nachbarraum), oder „Kein Sensor“ |
+| **Helligkeit bei Dunkelheit** / **bei hellem Raum** / **Volle Helligkeit ab** | Kurve der Automatik: Wert bei 0 lx, Höchstwert und die Lux, ab denen er gilt |
+
+Das Pi-Touch-Display hat keinen eigenen Lichtsensor. Die Automatik nimmt deshalb den Wert einer anderen Bridge (Auswahl „Lichtsensor“). Ist deren Bridge offline oder kein Sensor gewählt, gilt die feste Bildschirmhelligkeit. Hängt ein Lichtsensor mit IIO-Treiber am Pi selbst (z. B. BH1750, TSL2561, VEML7700 unter `/sys/bus/iio/devices`), meldet die Bridge ihn als „Umgebungslicht“ und benutzt ihn von selbst, solange nichts anderes gewählt ist.
 
 Ein Fingertipp aufs dunkle Display schaltet es wieder ein. Dieser erste Tipp wird abgefangen und löst nichts auf dem Dashboard aus. Zeit und Helligkeit werden in der Konfiguration gespeichert. Wird die Bridge beendet, schaltet sie das Display wieder ein. `install.sh` (auch `update`) gibt dem Dienst über eine udev-Regel und die Gruppen `video` und `input` die nötigen Rechte. HDMI-Monitore haben keine Hintergrundbeleuchtung unter `/sys/class/backlight`; dort bleibt die Funktion aus.
 

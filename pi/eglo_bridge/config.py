@@ -95,6 +95,14 @@ class Config:
     screenTimeout: int = 0  # noqa: N815
     #: display brightness in percent
     screenBrightness: int = 80  # noqa: N815
+    #: display brightness follows an ambient light sensor instead of screenBrightness
+    screenAutoBrightness: bool = False  # noqa: N815
+    #: automatic brightness: percent in a dark room / in a bright room, lux from which the latter applies
+    autoBrightnessMin: int = 5  # noqa: N815
+    autoBrightnessMax: int = 100  # noqa: N815
+    autoBrightnessFullLux: int = 600  # noqa: N815
+    #: id of the bridge whose light sensor is used ("" = own sensor if there is one)
+    lightSource: str = ""  # noqa: N815
     devices: list[MeshDevice] = field(default_factory=list)
 
     path: Path = field(default=DEFAULT_PATH, repr=False, compare=False)
