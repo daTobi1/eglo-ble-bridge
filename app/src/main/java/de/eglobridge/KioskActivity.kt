@@ -125,6 +125,9 @@ class KioskActivity : Activity(), KioskControl.Ui {
             cacheMode = WebSettings.LOAD_DEFAULT
             loadWithOverviewMode = true
             useWideViewPort = true
+            // HA Satelliten (Schoner, Helligkeitsknopf) erkennt so, auf welchem Gerät es läuft
+            val tag = " HASatellit/" + Config(this@KioskActivity).bridgeId
+            if (!userAgentString.contains("HASatellit/")) userAgentString = userAgentString + tag
         }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = false

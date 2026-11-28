@@ -30,6 +30,11 @@ class BridgeService : Service(), MeshListener {
         /** Access for the in-app light controls while the service runs. */
         @Volatile var controller: LightController? = null
         @Volatile var hub: MqttBridge? = null
+        /** Re-apply the automatic brightness after its settings changed in the app (any thread). */
+        @Volatile var brightnessChanged: (() -> Unit)? = null
+        /** Smoothed ambient light for the settings screen (null = no value yet). */
+        @Volatile var lastLux: Float? = null
+        @Volatile var hasLightSensor = false
 
         fun start(ctx: Context) {
             val i = Intent(ctx, BridgeService::class.java)
@@ -73,6 +78,7 @@ class BridgeService : Service(), MeshListener {
         createChannel()
         startForeground(NOTIF_ID, buildNotification("startet …"))
         handler.postDelayed(mainWatchdog, 15000)
+        brightnessChanged = { handler.post { applyAutoBrightness(); KioskControl.changed() } }
     }
 
     // A blocked main thread (e.g. hanging WebView) means touches are not handled and the screen
@@ -165,6 +171,7 @@ class BridgeService : Service(), MeshListener {
 
     private fun onLight(lux: Float) {
         lightFilter.add(lux, SystemClock.elapsedRealtime())?.let {
+            lastLux = it
             mqtt?.publishIlluminance(it)
             applyAutoBrightness()
         }
@@ -220,6 +227,7 @@ class BridgeService : Service(), MeshListener {
         } catch (t: Throwable) {
             BridgeLog.e("Lichtsensor lässt sich nicht öffnen", t)
         }
+        hasLightSensor = lightListening
         if (lightListening) {
             BridgeLog.i("Lichtsensor aktiv: ${sensor.name}")
             handler.removeCallbacks(lightTick)
