@@ -24,6 +24,11 @@ button.b{font:inherit;border:0;border-radius:8px;padding:9px 14px;background:var
 button.b2{font:inherit;border:1px solid var(--divider-color,#555);border-radius:8px;padding:8px 12px;background:transparent;color:var(--primary-text-color);cursor:pointer}
 .checks{display:flex;flex-wrap:wrap;gap:8px 16px}
 .checks label{display:flex;gap:6px;align-items:center}
+.cals{display:flex;flex-direction:column;gap:8px}
+.calrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.calrow label{display:flex;gap:8px;align-items:center;flex:1 1 220px;min-width:0}
+.calrow input[type=color]{width:44px;height:36px;padding:2px}
+.calrow input[type=color]:disabled{opacity:.3}
 table{width:100%;border-collapse:collapse}
 td,th{padding:8px 6px;border-bottom:1px solid var(--divider-color,#3334);text-align:left;vertical-align:middle}
 th{font-weight:500;color:var(--secondary-text-color)}
@@ -187,6 +192,15 @@ class HaSatellitenPanel extends HTMLElement {
     const name = (id) => { const st = this._hass.states[id]; return (st && st.attributes.friendly_name) || id; };
     const sel = (key, domain, empty) => `<select id="${key}"><option value="">${empty}</option>${ids(domain).map((id) => `<option value="${esc(id)}"${s[key] === id ? ' selected' : ''}>${esc(name(id))}</option>`).join('')}</select>`;
     const cals = new Set(s.calendars || []);
+    const colors = s.calendar_colors || {};
+    const PRESETS = [['#22d3ee', 'Cyan'], ['#4caf50', 'Grün'], ['#1e66d8', 'Blau'], ['#e5484d', 'Rot'], ['#f5923e', 'Orange'], ['#f2c94c', 'Gelb'], ['#9b6cf0', 'Violett'], ['#ec6aa9', 'Pink']];
+    const calRow = (id) => {
+      const c = /^#[0-9a-f]{6}$/i.test(colors[id] || '') ? colors[id].toLowerCase() : '';
+      const preset = PRESETS.some((p) => p[0] === c);
+      return `<div class="calrow" data-id="${esc(id)}"><label><input type="checkbox" class="cal" value="${esc(id)}"${cals.has(id) ? ' checked' : ''}>${esc(name(id))}</label>
+        <select class="colsel" aria-label="Farbe für ${esc(name(id))}"><option value="">keine Farbe</option>${PRESETS.map(([v, t]) => `<option value="${v}"${v === c ? ' selected' : ''}>${t}</option>`).join('')}<option value="custom"${c && !preset ? ' selected' : ''}>Eigene Farbe</option></select>
+        <input type="color" class="colpick" aria-label="Farbwert für ${esc(name(id))}" value="${c || PRESETS[0][0]}"${c ? '' : ' disabled'}></div>`;
+    };
     main.innerHTML = `
       <div class="card"><h2>Bildschirmschoner</h2>
         <p class="muted">Gilt für alle Satelliten. Einzelne Schoner-Karten können Werte in ihrer eigenen Konfiguration überschreiben.</p>
@@ -194,7 +208,7 @@ class HaSatellitenPanel extends HTMLElement {
           <label for="idle_minutes">Schoner nach (Minuten ohne Berührung)</label><input id="idle_minutes" type="number" min="1" max="120" value="${esc(s.idle_minutes)}">
           <label for="weather">Wetter</label>${sel('weather', 'weather', '(keins)')}
           <label for="forecast_hours">Stunden in der Vorhersage</label><input id="forecast_hours" type="number" min="1" max="24" value="${esc(s.forecast_hours)}">
-          <label>Kalender</label><div class="checks">${ids('calendar').map((id) => `<label><input type="checkbox" class="cal" value="${esc(id)}"${cals.has(id) ? ' checked' : ''}>${esc(name(id))}</label>`).join('') || '<span class="muted">Keine Kalender vorhanden.</span>'}<span class="muted">Keiner gewählt = alle.</span></div>
+          <label>Kalender und Farben</label><div class="cals">${ids('calendar').map(calRow).join('') || '<span class="muted">Keine Kalender vorhanden.</span>'}<span class="muted">Angehakte Kalender erscheinen auf dem Schoner und in der Monatsübersicht (keiner angehakt = alle). Termine werden mit der Farbe ihres Kalenders hinterlegt.</span></div>
           <label for="todo">Einkaufsliste</label>${sel('todo', 'todo', '(keine)')}
           <label for="music_player">Musik-Knopf</label>${sel('music_player', 'media_player', '(kein Knopf)')}
           <label for="music_name">Name auf dem Musik-Knopf</label><input id="music_name" value="${esc(s.music_name)}">
@@ -204,11 +218,18 @@ class HaSatellitenPanel extends HTMLElement {
         </div>
         <div class="row" style="margin-top:14px"><button class="b" id="ssave">Speichern</button></div>
       </div>`;
+    main.querySelectorAll('.calrow').forEach((r) => {
+      const selEl = r.querySelector('.colsel'), pick = r.querySelector('.colpick');
+      selEl.addEventListener('change', () => { pick.disabled = !selEl.value; if (selEl.value && selEl.value !== 'custom') pick.value = selEl.value; });
+      pick.addEventListener('input', () => { selEl.value = PRESETS.some((p) => p[0] === pick.value.toLowerCase()) ? pick.value.toLowerCase() : 'custom'; });
+    });
     main.querySelector('#ssave').addEventListener('click', async () => {
       const v = (id) => main.querySelector('#' + id).value;
       const changes = {
         idle_minutes: Number(v('idle_minutes')) || 5, weather: v('weather'), forecast_hours: Number(v('forecast_hours')) || 16,
-        calendars: [...main.querySelectorAll('.cal:checked')].map((c) => c.value), todo: v('todo'), music_player: v('music_player'),
+        calendars: [...main.querySelectorAll('.cal:checked')].map((c) => c.value),
+        calendar_colors: Object.fromEntries([...main.querySelectorAll('.calrow')].filter((r) => r.querySelector('.colsel').value).map((r) => [r.dataset.id, r.querySelector('.colpick').value.toLowerCase()])),
+        todo: v('todo'), music_player: v('music_player'),
         music_name: v('music_name').trim() || 'Musik', all_off_script: v('all_off_script'), stay_on: v('stay_on'), dim: main.querySelector('#dim').checked,
       };
       try { this._settings = await saveSettings(this._hass, changes); this._note(main, 'Gespeichert. Die Schoner übernehmen es innerhalb von zwei Minuten.'); }

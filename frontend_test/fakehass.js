@@ -12,6 +12,8 @@ export function makeHass({ admin = true, lux = 3 } = {}) {
   add('sensor.temp_wz', '21.4', { friendly_name: 'Temperatur Wohnzimmer', unit_of_measurement: '°C', device_class: 'temperature' });
   add('todo.einkaufsliste', '3', { friendly_name: 'Einkaufsliste' });
   add('calendar.familie', 'off', { friendly_name: 'Familie' });
+  add('calendar.tobi', 'off', { friendly_name: 'Tobi' });
+  add('calendar.feiertage', 'off', { friendly_name: 'Feiertage' });
   add('media_player.kueche', 'paused', { friendly_name: 'Küche' });
   add('script.alles_aus', 'off', { friendly_name: 'Alles aus' });
   // Satellit Tablet Küche
@@ -29,7 +31,7 @@ export function makeHass({ admin = true, lux = 3 } = {}) {
     { id: 'tablet_k', name: 'Tablet Küche', entities: { screen: 'switch.tk_bildschirm', brightness: 'number.tk_helligkeit', auto: 'switch.tk_auto', auto_min: 'number.tk_min', auto_max: 'number.tk_max', auto_full_lux: 'number.tk_lux', illuminance: 'sensor.tk_licht' } },
     { id: 'pi_flur', name: 'Display Gang', entities: { screen: 'switch.pi_bildschirm', brightness: 'number.pi_helligkeit', auto: 'switch.pi_auto', auto_min: 'number.pi_min', auto_max: 'number.pi_max', auto_full_lux: 'number.pi_lux', light_source: 'select.pi_licht' } },
   ];
-  let settings = { idle_minutes: 5, weather: 'weather.forecast_home', calendars: [], todo: 'todo.einkaufsliste', music_player: 'media_player.kueche', music_name: 'Küche', all_off_script: 'script.alles_aus', forecast_hours: 16, dim: true, dashboards: [{ dashboard: 'grundriss-test', home: 'grundriss', saver: 'schoner' }], stay_on: '', editor_dashboards: [], version: 'test', loaded: true };
+  let settings = { idle_minutes: 5, weather: 'weather.forecast_home', calendars: [], calendar_colors: { 'calendar.familie': '#4caf50', 'calendar.tobi': '#1e66d8' }, todo: 'todo.einkaufsliste', music_player: 'media_player.kueche', music_name: 'Küche', all_off_script: 'script.alles_aus', forecast_hours: 16, dim: true, dashboards: [{ dashboard: 'grundriss-test', home: 'grundriss', saver: 'schoner' }], stay_on: '', editor_dashboards: [], version: 'test', loaded: true };
   const lovelace = { 'grundriss-test': { views: [{ path: 'grundriss', cards: [{ type: 'custom:satelliten-grundriss-card', id: 'g-test', image: 'plan.svg', elements: [{ entity: 'light.kueche', x: 30, y: 40 }, { entity: 'sensor.temp_wz', x: 65, y: 55 }] }] }] } };
   const calls = [];
   const hass = {
@@ -53,7 +55,29 @@ export function makeHass({ admin = true, lux = 3 } = {}) {
       if (msg.type === 'todo/item/list') return { items: [{ uid: '1', summary: 'Milch', status: 'needs_action' }] };
       return null;
     },
-    callApi: async () => [],
+    callApi: async (method, path) => {
+      calls.push(['api', path]);
+      const m = /^calendars\/([^?]+)\?start=([^&]+)&end=(.+)$/.exec(path);
+      if (!m) return [];
+      const from = new Date(decodeURIComponent(m[2])), to = new Date(decodeURIComponent(m[3]));
+      const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const at = (d, h, min = 0) => new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + d, h, min).toISOString();
+      const iso = (d) => { const x = new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+      const all = {
+        'calendar.familie': [
+          { summary: 'Frühstück bei Oma', start: { dateTime: at(0, 0, 5) }, end: { dateTime: at(0, 0, 10) } },
+          { summary: 'Volleyballtraining', start: { dateTime: at(0, 23, 50) }, end: { dateTime: at(0, 23, 59) }, location: 'Turnhalle' },
+          { summary: 'Schwimmkurs', start: { dateTime: at(1, 16) }, end: { dateTime: at(1, 17) } },
+          { summary: 'Kinderarzt', start: { dateTime: at(3, 9, 30) }, end: { dateTime: at(3, 10) } },
+        ],
+        'calendar.tobi': [
+          { summary: 'Zahnarzt', start: { dateTime: at(0, 23, 55) }, end: { dateTime: at(0, 23, 58) } },
+          { summary: 'Urlaub', start: { date: iso(2) }, end: { date: iso(5) } },
+        ],
+        'calendar.feiertage': [{ summary: 'Feiertag', start: { date: iso(0) }, end: { date: iso(1) } }],
+      }[m[1]] || [];
+      return all.filter((e) => new Date(e.start.dateTime || e.start.date + 'T00:00:00') < to && new Date(e.end.dateTime || e.end.date + 'T00:00:00') > from);
+    },
     fetchWithAuth: async () => ({ ok: true, json: async () => ({ id: 'img1' }) }),
     formatEntityState: (st) => st.state + (st.attributes.unit_of_measurement ? ' ' + st.attributes.unit_of_measurement : ''),
     connection: { subscribeMessage: (cb, msg) => { setTimeout(() => cb({ forecast: Array.from({ length: 20 }, (_, i) => ({ datetime: new Date(Math.ceil(now / 3600e3) * 3600e3 + i * 3600e3).toISOString(), condition: 'partlycloudy', temperature: 4 - i * 0.3, precipitation: 0 })) }), 10); return Promise.resolve(() => {}); } },

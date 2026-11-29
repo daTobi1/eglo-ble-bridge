@@ -27,6 +27,7 @@ SETTINGS_SCHEMA = vol.Schema({
     vol.Optional("idle_minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
     vol.Optional("weather"): cv.string,
     vol.Optional("calendars"): [cv.string],
+    vol.Optional("calendar_colors"): {cv.string: vol.All(cv.string, vol.Match(r"^#[0-9a-fA-F]{6}$"))},
     vol.Optional("todo"): cv.string,
     vol.Optional("music_player"): cv.string,
     vol.Optional("music_name"): cv.string,

@@ -34,7 +34,7 @@ Der Name des Tablets lässt sich später in Home Assistant (Entität „Name“)
 Alles, was die Tablets und Pi-Panels anzeigen, kommt als eine Integration nach Home Assistant – ohne einzelne Dashboard-Ressourcen:
 
 - **Grundriss-Karte mit Editor** (`custom:satelliten-grundriss-card`): Bild des Grundrisses hochladen, Geräte hinzufügen, an die richtige Stelle ziehen (rastet an anderen ein), Anzeige wählen (Symbol, Wert, beides), löschen. Antippen schaltet, langes Drücken öffnet die Details.
-- **Bildschirmschoner** (`custom:satelliten-schoner-card`): Uhr, Wetter mit Stundenvorhersage, Termine heute/morgen, Einkaufsliste, Musik, „Alles aus“, Mondphase, Helligkeitsknopf. Nach einigen Minuten ohne Berührung wechseln die Satelliten von selbst dorthin.
+- **Bildschirmschoner** (`custom:satelliten-schoner-card`): Uhr, Wetter mit Stundenvorhersage, Termine heute/morgen in der Farbe ihres Kalenders, Kalendersymbol mit Monatsübersicht, Einkaufsliste, Musik, „Alles aus“, Mondphase, Helligkeitsknopf. Nach einigen Minuten ohne Berührung wechseln die Satelliten von selbst dorthin.
 - **Helligkeit** (`custom:satelliten-helligkeit-card`): Bildschirm, Helligkeit, Automatik nach Umgebungslicht mit Kurve und Lichtsensor-Auswahl – auch im Panel und auf dem Schoner.
 - **Layout-Editor** für bestehende Grundrisse aus `picture-elements`-Karten (Knopf „✥ Layout“ in der Kopfzeile).
 - **Panel „HA Satelliten“** in der Seitenleiste (nur Admins): Satelliten, neues Grundriss-Dashboard per Assistent, Schoner-Einstellungen.
