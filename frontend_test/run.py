@@ -96,7 +96,15 @@ async def main():
         assert await row.locator('.colpick').is_disabled()
         await row.locator('.colsel').select_option('#22d3ee')
         await panel.locator('.calrow[data-id="calendar.tobi"] .colsel').select_option('')
+        # Aufgabenlisten: Reihenfolge der angehakten Listen in den Einstellungen, Namen pro Liste
+        await panel.locator('.taskrow[data-id="todo.liste2"] .tname').fill('Tobi')
+        await panel.locator('.taskrow[data-id="todo.my_tasks"] .tname').fill('Cindy')
+        await panel.locator('.taskrow[data-id="todo.liste2"] .mv[data-mv="-1"]').click()
         await panel.locator('#idle_minutes').fill('7'); await panel.locator('#ssave').click(); await pg.wait_for_timeout(300)
+        saved = await pg.evaluate("hass.calls.filter(c=>c[0]==='ws'&&c[1].type==='ha_satelliten/config/update').pop()[1].settings")
+        print('aufgaben', saved['tasks'], saved['task_names'])
+        assert saved['tasks'] == ['todo.liste2', 'todo.my_tasks'], saved['tasks']
+        assert saved['task_names'] == {'todo.liste2': 'Tobi', 'todo.my_tasks': 'Cindy'}, saved['task_names']
         saved_colors = await pg.evaluate("hass.calls.filter(c=>c[0]==='ws'&&c[1].type==='ha_satelliten/config/update').pop()[1].settings.calendar_colors")
         print('farben', saved_colors)
         assert saved_colors == {'calendar.familie': '#4caf50', 'calendar.feiertage': '#22d3ee'}, saved_colors
