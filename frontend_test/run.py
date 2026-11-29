@@ -71,11 +71,25 @@ async def main():
         await sc.locator('#kx').click(force=True); await pg.wait_for_timeout(200)
         assert not await sc.locator('#kal').evaluate("e => e.classList.contains('open')")
         assert pg.url.endswith('/grundriss-test/schoner?w=schoner'), pg.url   # Tippen im Kalender führt nicht zum Grundriss
+        # --- Abgleich: ein neues reload_token lädt den Satelliten neu, sobald er nicht bedient wird
+        await pg.evaluate("localStorage.setItem('tabletSchoner','1')")
+        await pg.goto(B + '/x?w=schoner'); await pg.wait_for_function('window.ready'); await pg.wait_for_timeout(11000)
+        await pg.evaluate("window.marke = 1")
+        await pg.wait_for_timeout(11000)
+        assert await pg.evaluate("window.marke") == 1   # ohne Anlass kein Neuladen
+        await pg.evaluate("import('/ha/shared.js').then(m => m.saveSettings(hass, { reload_token: 'neu' })).then(() => { window.__haSatellitenWatch.last = 0; })")
+        await pg.wait_for_function('window.marke === undefined', timeout=15000)
+        await pg.wait_for_function('window.ready')
+        print('neu geladen', await pg.evaluate("sessionStorage.getItem('haSatellitenReload')") is not None)
+        await pg.evaluate("localStorage.removeItem('tabletSchoner')")
         # --- Panel
         await pg.set_viewport_size({'width': 1100, 'height': 900})
         await pg.goto(B + '/ha-satelliten?w=panel'); await pg.wait_for_function('window.ready'); await pg.wait_for_timeout(900)
         panel = pg.locator('ha-satelliten-panel')
         await pg.screenshot(path='shots/panel-satelliten.png', full_page=True)
+        await panel.locator('#reloadall').click(); await pg.wait_for_timeout(300)
+        tok = await pg.evaluate("hass.calls.filter(c=>c[0]==='ws'&&c[1].type==='ha_satelliten/config/update').pop()[1].settings.reload_token")
+        assert tok and tok.isdigit(), tok
         await panel.locator('.tabs button[data-t=schoner]').click(); await pg.wait_for_timeout(500)
         await pg.screenshot(path='shots/panel-schoner.png', full_page=True)
         row = panel.locator('.calrow[data-id="calendar.feiertage"]')

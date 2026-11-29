@@ -57,4 +57,6 @@ DEFAULTS: dict = {
     "stay_on": "",
     # further dashboards where the layout editor for picture-elements floor plans is offered
     "editor_dashboards": [],
+    # changed by "reload all satellites" in the panel; a satellite that sees a new value reloads its page
+    "reload_token": "",
 }

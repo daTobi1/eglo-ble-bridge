@@ -37,6 +37,7 @@ SETTINGS_SCHEMA = vol.Schema({
     vol.Optional("dashboards"): [_DASHBOARD],
     vol.Optional("stay_on"): cv.string,
     vol.Optional("editor_dashboards"): [cv.string],
+    vol.Optional("reload_token"): vol.All(cv.string, vol.Length(max=40)),
 })
 
 

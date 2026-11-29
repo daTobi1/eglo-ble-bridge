@@ -74,6 +74,13 @@ async def test_setup_panel_and_settings(hass: HomeAssistant, hass_ws_client, has
     res = await client.receive_json()
     assert not res["success"] and res["error"]["code"] == "invalid_format"
 
+    # "reload all satellites": the token reaches every satellite with the settings
+    await client.send_json_auto_id({"type": "ha_satelliten/config"})
+    assert (await client.receive_json())["result"]["reload_token"] == ""
+    await client.send_json_auto_id({"type": "ha_satelliten/config/update", "settings": {"reload_token": "1795960000000"}})
+    res = await client.receive_json()
+    assert res["success"] and res["result"]["reload_token"] == "1795960000000"
+
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert "ha-satelliten" not in hass.data["frontend_panels"]
 
