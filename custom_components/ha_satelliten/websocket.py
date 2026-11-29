@@ -29,6 +29,7 @@ SETTINGS_SCHEMA = vol.Schema({
     vol.Optional("calendars"): [cv.string],
     vol.Optional("calendar_colors"): {cv.string: vol.All(cv.string, vol.Match(r"^#[0-9a-fA-F]{6}$"))},
     vol.Optional("todo"): cv.string,
+    vol.Optional("tasks"): [cv.string],
     vol.Optional("music_player"): cv.string,
     vol.Optional("music_name"): cv.string,
     vol.Optional("all_off_script"): cv.string,

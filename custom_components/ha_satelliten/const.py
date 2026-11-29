@@ -46,6 +46,8 @@ DEFAULTS: dict = {
     # background colour of a calendar's events: {"calendar.family": "#22d3ee"}
     "calendar_colors": {},
     "todo": "todo.einkaufsliste",
+    # task lists behind the "Aufgaben" button (e.g. Google Tasks); empty = no button
+    "tasks": [],
     "music_player": "",
     "music_name": "Musik",
     "all_off_script": "",
