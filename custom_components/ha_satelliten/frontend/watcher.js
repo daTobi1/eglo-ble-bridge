@@ -64,7 +64,15 @@ if (!window.__haSatellitenWatch) {
       const home = `/${d.dashboard}${d.home ? '/' + d.home : ''}`;
       const stayEnt = s.stay_on && hass.states[s.stay_on];
       const stay = !!(stayEnt && stayEnt.state === 'on');
-      if (p === saver) { if (stay) { W.last = Date.now(); navigate(home); } return; }
+      if (p === saver) {
+        // Seit wann der Schoner offen ist. Wer ihn bei aktiver Sperre (z. B. Babyphone) selbst öffnet,
+        // behält ihn; zurück zum Grundriss geht es nur, wenn die Sperre erst danach angeht.
+        if (W.saverPath !== p) { W.saverPath = p; W.saverSince = Date.now(); }
+        const since = stayEnt ? Date.parse(stayEnt.last_changed) || 0 : 0;
+        if (stay && since > W.saverSince) { W.last = Date.now(); navigate(home); }
+        return;
+      }
+      W.saverPath = null;
       if (stay) return;
       if (Date.now() - W.last >= (Number(s.idle_minutes) || 5) * 60000) {
         // offene Dialoge schließen
