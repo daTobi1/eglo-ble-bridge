@@ -43,6 +43,8 @@ DEFAULTS: dict = {
     "idle_minutes": 5,
     "weather": "weather.forecast_home",
     "calendars": [],
+    # background colour of a calendar's events: {"calendar.family": "#22d3ee"}
+    "calendar_colors": {},
     "todo": "todo.einkaufsliste",
     "music_player": "",
     "music_name": "Musik",

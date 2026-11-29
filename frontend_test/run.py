@@ -46,6 +46,31 @@ async def main():
         await sc.locator('#bauto').click(force=True); await pg.wait_for_timeout(300)
         auto = await pg.evaluate("hass.states['switch.tk_auto'].state")
         print('auto', auto); assert auto == 'off'
+        # --- Schoner: Termine in der Farbe ihres Kalenders, Kalendersymbol öffnet die Monatsübersicht
+        await sc.locator('#bright').click(force=True); await pg.wait_for_timeout(200)
+        rows = await sc.locator('#today .ev').evaluate_all("els => els.map(e => [e.querySelector('.tt').textContent, e.classList.contains('col'), e.style.background])")
+        print('termine', rows)
+        col = {r[0]: r[2] for r in rows}
+        assert col['Volleyballtraining'] == 'rgb(76, 175, 80)' and col['Zahnarzt'] == 'rgb(30, 102, 216)' and col['Feiertag'] == '', rows
+        await pg.screenshot(path='shots/schoner-termine.png')
+        await sc.locator('#bkal').click(force=True); await pg.wait_for_timeout(500)
+        assert await sc.locator('#kal').evaluate("e => e.classList.contains('open')")
+        cells = await sc.locator('#kgrid .kd').count()
+        assert cells in (28, 35, 42), cells
+        today = await sc.locator('#kgrid .kd.today .kc').evaluate_all("els => els.map(e => [e.textContent, e.style.background])")
+        print('heute', today)
+        assert ['Feiertag', ''] in today and any(t[1] == 'rgb(76, 175, 80)' for t in today), today   # mehr als Platz ist: '+ n weitere'
+        assert await sc.locator('#klist .ke').count() == 4
+        assert await sc.locator('#kleg span').count() == 2
+        await pg.screenshot(path='shots/schoner-kalender.png')
+        title = await sc.locator('#ktitle').text_content()
+        await sc.locator('#knext').click(force=True); await pg.wait_for_timeout(400)
+        assert await sc.locator('#ktitle').text_content() != title
+        await sc.locator('#ktoday').click(force=True); await pg.wait_for_timeout(400)
+        assert await sc.locator('#ktitle').text_content() == title
+        await sc.locator('#kx').click(force=True); await pg.wait_for_timeout(200)
+        assert not await sc.locator('#kal').evaluate("e => e.classList.contains('open')")
+        assert pg.url.endswith('/grundriss-test/schoner?w=schoner'), pg.url   # Tippen im Kalender führt nicht zum Grundriss
         # --- Panel
         await pg.set_viewport_size({'width': 1100, 'height': 900})
         await pg.goto(B + '/ha-satelliten?w=panel'); await pg.wait_for_function('window.ready'); await pg.wait_for_timeout(900)
@@ -53,7 +78,14 @@ async def main():
         await pg.screenshot(path='shots/panel-satelliten.png', full_page=True)
         await panel.locator('.tabs button[data-t=schoner]').click(); await pg.wait_for_timeout(500)
         await pg.screenshot(path='shots/panel-schoner.png', full_page=True)
+        row = panel.locator('.calrow[data-id="calendar.feiertage"]')
+        assert await row.locator('.colpick').is_disabled()
+        await row.locator('.colsel').select_option('#22d3ee')
+        await panel.locator('.calrow[data-id="calendar.tobi"] .colsel').select_option('')
         await panel.locator('#idle_minutes').fill('7'); await panel.locator('#ssave').click(); await pg.wait_for_timeout(300)
+        saved_colors = await pg.evaluate("hass.calls.filter(c=>c[0]==='ws'&&c[1].type==='ha_satelliten/config/update').pop()[1].settings.calendar_colors")
+        print('farben', saved_colors)
+        assert saved_colors == {'calendar.familie': '#4caf50', 'calendar.feiertage': '#22d3ee'}, saved_colors
         print('settings', await pg.evaluate("hass.calls.filter(c=>c[0]==='ws'&&c[1].type==='ha_satelliten/config/update').map(c=>c[1].settings.idle_minutes)"))
         await panel.locator('.tabs button[data-t=dashboards]').click(); await pg.wait_for_timeout(500)
         await pg.screenshot(path='shots/panel-dashboards.png', full_page=True)

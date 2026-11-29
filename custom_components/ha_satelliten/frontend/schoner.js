@@ -1,5 +1,6 @@
 /* HA Satelliten – Bildschirmschoner (Design B · Tagesplan)
  * Uhr, Wetter mit Stundenvorhersage, Termine heute/morgen, Einkauf, Musik, Alles aus, Helligkeit.
+ * Termine tragen die Farbe ihres Kalenders; das Kalendersymbol öffnet die Monatsübersicht.
  * Hintergrund folgt Wetter (weather.*) und Tageszeit (sun.sun), nachts mit der echten Mondphase.
  * Grundeinstellungen kommen aus der Integration (Seitenleiste „HA Satelliten“); Werte in der
  * Kartenkonfiguration haben Vorrang.
@@ -12,6 +13,7 @@ import { brightnessFor, currentDashboard, dashboardEntry, loadSatellites, loadSe
     hours: 16,
     sun: 'sun.sun',
     calendars: null,
+    calendar_colors: null,
     todo: 'todo.einkaufsliste',
     music_player: '',
     music_name: 'Musik',
@@ -26,6 +28,7 @@ import { brightnessFor, currentDashboard, dashboardEntry, loadSatellites, loadSe
     const o = {};
     for (const k of ['weather', 'todo', 'music_player', 'music_name', 'all_off_script', 'dim']) if (s[k] !== undefined) o[k] = s[k];
     if (Array.isArray(s.calendars) && s.calendars.length) o.calendars = s.calendars;
+    if (s.calendar_colors && Object.keys(s.calendar_colors).length) o.calendar_colors = s.calendar_colors;
     if (s.forecast_hours) o.hours = s.forecast_hours;
     const d = dashboardEntry(s, currentDashboard());
     if (d) o.home_path = `/${d.dashboard}${d.home ? '/' + d.home : ''}`;
@@ -94,6 +97,24 @@ import { brightnessFor, currentDashboard, dashboardEntry, loadSatellites, loadSe
     return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 100 100"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#3a4258" fill-opacity=".55"/><clipPath id="ml${Math.round(p * 1000)}">${full ? `<circle cx="${cx}" cy="${cy}" r="${r}"/>` : `<path d="${lit}"/>`}</clipPath><g clip-path="url(#ml${Math.round(p * 1000)})"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#eef1f7"/><circle cx="38" cy="36" r="7" fill="#b4bccd" fill-opacity=".45"/><circle cx="60" cy="60" r="10" fill="#b4bccd" fill-opacity=".4"/><circle cx="62" cy="30" r="4" fill="#b4bccd" fill-opacity=".4"/></g></svg>`;
   }
   window.__haSatellitenMoon = { moonInfo, moonSvg };
+
+  /* Kalenderfarben: nur #rrggbb; die Schrift nimmt die Farbe mit dem besseren Kontrast. */
+  const okColor = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : '');
+  const INK_DARK = '#0b1020', INK_LIGHT = '#ffffff';
+  function lum(hex) {
+    const ch = (i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
+  }
+  function inkFor(hex) {
+    const l = lum(hex);
+    return (l + 0.05) / (lum(INK_DARK) + 0.05) >= 1.05 / (l + 0.05) ? INK_DARK : INK_LIGHT;
+  }
+  const tint = (color) => (color ? ` style="background:${color};color:${inkFor(color)}"` : '');
+  window.__haSatellitenFarbe = { okColor, inkFor };
+  const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const dayAt = (d, n = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  /* Liegt der Termin an diesem Tag? Ganztägige enden am Folgetag um 0 Uhr. */
+  const onDay = (e, d) => { const next = dayAt(d, 1); return e.allDay ? e.start < next && e.end > d : (e.start >= d && e.start < next) || (e.start < d && e.end > d); };
 
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
@@ -177,9 +198,10 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
 .hcol .mm.wet{color:#9cc4ff}
 .note{font-size:15px;color:#c6cfe0}
 .panel{position:absolute;left:620px;right:40px;top:40px;bottom:40px;padding:32px 36px;border-radius:28px;background:rgba(9,12,22,.82);color:#fff;display:flex;flex-direction:column;gap:22px;overflow:hidden}
-.phead{display:flex;justify-content:space-between;align-items:baseline}
+.phead{display:flex;align-items:center;gap:16px;min-height:52px}
 .phead .ti{font-size:30px;font-weight:600}
-.phead .su{font-size:16px;color:#aeb9cf}
+.phead .su{font-size:16px;color:#aeb9cf;margin-left:auto;text-align:right}
+.kbtn{width:52px;height:52px;flex-shrink:0;border-radius:50%;background:#1a2238;border:1px solid #2c3550;display:flex;align-items:center;justify-content:center;color:#ffcf70}
 .list{display:flex;flex-direction:column;gap:14px}
 .ev{display:grid;grid-template-columns:96px 14px 1fr;gap:16px;align-items:start;min-height:30px}
 .ev .tm{font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -195,6 +217,13 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
 .ev.next .dot{width:14px;height:14px;margin-top:10px;border:0;background:#ffcf70}
 .ev.next .tt{font-size:26px;font-weight:600}
 .ev.tom .dot{border-color:#7fb2ff}
+.list.tint{gap:8px}
+.ev.col{margin:0 -14px;padding:8px 14px;border-radius:14px}
+.ev.col .dot{visibility:hidden}
+.ev.col .sb{color:inherit;opacity:.85}
+.ev.col.done{opacity:.5}
+.ev.col.next{border:0;padding:10px 14px;box-shadow:inset 0 0 0 3px #ffcf70}
+.ev.col.next .tm{color:inherit}
 .msg{font-size:20px;color:#c6cfe0;line-height:1.4}
 .tomo{margin-top:auto;padding-top:18px;border-top:1px solid #2c3550;display:flex;flex-direction:column;gap:12px}
 .tomo .th{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
@@ -218,6 +247,34 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
 .item.bought{color:#98a4bb}
 .item.bought .mk{border-color:#ffcf70;background:#ffcf70}
 .item.bought .nm{text-decoration:line-through}
+.kal{position:absolute;left:0;top:0;right:0;bottom:0;padding:26px 32px 28px;background:#0b0f1c;color:#fff;display:none;flex-direction:column;gap:16px}
+.kal.open{display:flex}
+.kh{display:flex;align-items:center;gap:12px;height:56px;flex-shrink:0}
+.kh .kt{font-size:32px;font-weight:600;flex-grow:1}
+.kh .kn{font-size:15px;color:#aeb9cf;margin-right:8px}
+.kb{height:52px;min-width:52px;padding:0 18px;border-radius:999px;background:#1a2238;border:1px solid #2c3550;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:500;color:#fff}
+.kbody{display:flex;gap:20px;flex-grow:1;min-height:0}
+.kmonth{flex-grow:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.kwd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#aeb9cf;text-align:center;flex-shrink:0}
+.kgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;flex-grow:1;min-height:0}
+.kd{min-width:0;min-height:0;padding:6px 6px 4px;border-radius:12px;background:#141a2c;border:1px solid transparent;display:flex;flex-direction:column;gap:3px;overflow:hidden;color:#fff}
+.kd.out{background:#0f1423;color:#7c879d}
+.kd.out .kc{opacity:.5}
+.kd.sel{border-color:#ffcf70}
+.kd .n{font-size:16px;font-weight:500;line-height:22px;width:26px;text-align:center;border-radius:999px;flex-shrink:0}
+.kd.today .n{background:#ffcf70;color:#14192b;font-weight:600}
+.kc{font-size:13px;line-height:18px;padding:0 6px;border-radius:6px;background:#2c3550;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:0}
+.kmore{font-size:12px;line-height:14px;color:#aeb9cf;padding:0 6px}
+.kday{width:340px;flex-shrink:0;padding:18px 18px 16px;border-radius:20px;background:#141a2c;display:flex;flex-direction:column;gap:12px;min-height:0}
+.kday .dt{font-size:22px;font-weight:600}
+.kday .kl{display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex-grow:1;min-height:0}
+.ke{padding:9px 12px;border-radius:12px;background:#1f2740;color:#fff;display:flex;flex-direction:column;gap:2px}
+.ke .t1{font-size:15px;opacity:.9;font-variant-numeric:tabular-nums}
+.ke .t2{font-size:19px;font-weight:500;line-height:1.25}
+.ke .t3{font-size:14px;opacity:.85}
+.kleg{display:flex;flex-wrap:wrap;gap:6px 12px;padding-top:10px;border-top:1px solid #2c3550;font-size:14px;color:#c6cfe0;flex-shrink:0}
+.kleg span{display:flex;align-items:center;gap:6px}
+.kleg i{width:12px;height:12px;border-radius:50%;background:#2c3550}
 `;
 
   class TabletSchonerCard extends HTMLElement {
@@ -231,7 +288,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       this._cfg = Object.assign({}, DEF, fromSettings(s), this._raw || {});
       if (JSON.stringify(this._cfg) === before) return;
       // alles neu zeichnen und Abos mit den neuen Entitäten aufbauen
-      this._hSig = this._wSig = this._pSig = this._bSig = this._sceneKey = null;
+      this._hSig = this._wSig = this._pSig = this._bSig = this._kSig = this._sceneKey = null;
       if (this._subKey && this._subKey !== this._cfg.weather) { this._dropSubs(); }
       if (this._hass) { this._subscribe(); this._loadCalendar(); this._renderLive(); this._renderHours(); }
     }
@@ -278,7 +335,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       window.removeEventListener('resize', this._onResize);
       document.removeEventListener('visibilitychange', this._onVis);
       clearInterval(this._tickId); clearInterval(this._calId);
-      clearTimeout(this._sheetTimer); clearTimeout(this._offTimer);
+      clearTimeout(this._sheetTimer); clearTimeout(this._offTimer); clearTimeout(this._kalTimer);
       if (this._offSettings) this._offSettings();
       this._dropSubs();
     }
@@ -323,7 +380,9 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
     <div class="note" id="hnote"></div>
    </button>
    <div class="panel" id="panel">
-    <div class="phead"><div class="ti" id="ptitle">Heute</div><div class="su" id="psub"></div></div>
+    <div class="phead"><div class="ti" id="ptitle">Heute</div><div class="su" id="psub"></div>
+     <button class="kbtn" id="bkal" type="button" aria-label="Kalender öffnen"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.200h.01M12 17.200h.01"/></svg></button>
+    </div>
     <div class="list" id="today"></div>
     <div class="tomo" id="tomo"></div>
     <div class="acts">
@@ -348,6 +407,19 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
    </div>
   </div>
   <div class="dim" id="dim"></div>
+  <div class="kal" id="kal">
+   <div class="kh">
+    <div class="kt" id="ktitle"></div><div class="kn" id="knote"></div>
+    <button class="kb" id="kprev" type="button" aria-label="Voriger Monat"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="kb" id="ktoday" type="button">Heute</button>
+    <button class="kb" id="knext" type="button" aria-label="Nächster Monat"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="kb" id="kx" type="button" aria-label="Kalender schließen"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+   </div>
+   <div class="kbody">
+    <div class="kmonth"><div class="kwd">${WD.map((d) => `<div>${d}</div>`).join('')}</div><div class="kgrid" id="kgrid"></div></div>
+    <div class="kday"><div class="dt" id="kdt"></div><div class="kl" id="klist"></div><div class="kleg" id="kleg"></div></div>
+   </div>
+  </div>
  </div>
 </div>`;
       this.$ = {};
@@ -366,6 +438,17 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       this.$.bslider.addEventListener('input', () => { this.$.bval.textContent = this.$.bslider.value + ' %'; this._armBright(); });
       this.$.bslider.addEventListener('change', () => this._setBrightness(Number(this.$.bslider.value)));
       this.$.boff.addEventListener('click', stop(() => this._allOff()));
+      this.$.bkal.addEventListener('click', stop(() => this._openKal()));
+      this.$.kal.addEventListener('click', (e) => { e.stopPropagation(); this._armKal(); });
+      this.$.klist.addEventListener('scroll', () => this._armKal(), { passive: true });
+      this.$.kx.addEventListener('click', stop(() => this._closeKal()));
+      this.$.kprev.addEventListener('click', stop(() => this._kalMove(-1)));
+      this.$.knext.addEventListener('click', stop(() => this._kalMove(1)));
+      this.$.ktoday.addEventListener('click', stop(() => this._kalMove(0)));
+      this.$.kgrid.addEventListener('click', stop((e) => {
+        const b = e.target.closest ? e.target.closest('.kd') : null;
+        if (b) { this._kalSel = new Date(Number(b.dataset.t)); this._armKal(); this._renderKal(); }
+      }));
       this.$.items.addEventListener('click', stop((e) => {
         const b = e.target.closest ? e.target.closest('.item') : null;
         if (b) this._buy(b.dataset.uid);
@@ -449,16 +532,12 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       return Object.keys(this._hass.states).filter((id) => id.startsWith('calendar.')).sort();
     }
 
-    async _loadCalendar() {
+    /* Termine aller gewählten Kalender im Zeitraum, mit Kalender und dessen Farbe. */
+    async _fetchEvents(start, end) {
       const hass = this._hass;
-      if (!hass || !this.isConnected) return;
-      const ids = this._calendarIds();
-      this._hasCal = ids.length > 0;
-      if (!ids.length) { this._events = []; this._renderPlan(); return; }
-      const start = new Date(); start.setHours(0, 0, 0, 0);
-      const end = new Date(start.getTime() + 2 * 86400000);
+      const colors = this._cfg.calendar_colors || {};
       const out = [];
-      await Promise.all(ids.map(async (id) => {
+      await Promise.all(this._calendarIds().map(async (id) => {
         try {
           const list = await hass.callApi('GET', `calendars/${id}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
           for (const ev of list || []) {
@@ -466,13 +545,23 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
             const s = allDay ? new Date(ev.start.date + 'T00:00:00') : new Date(ev.start.dateTime || ev.start);
             const e = allDay ? new Date(ev.end.date + 'T00:00:00') : new Date(ev.end.dateTime || ev.end);
             if (isNaN(s)) continue;
-            out.push({ title: ev.summary || '(ohne Titel)', start: s, end: isNaN(e) ? s : e, allDay, where: ev.location || '' });
+            out.push({ title: ev.summary || '(ohne Titel)', start: s, end: isNaN(e) ? s : e, allDay, where: ev.location || '', cal: id, color: okColor(colors[id]) });
           }
         } catch (e) { this._calError = true; }
       }));
       out.sort((a, b) => (a.allDay === b.allDay ? a.start - b.start : a.allDay ? -1 : 1));
-      this._events = out;
+      return out;
+    }
+
+    async _loadCalendar() {
+      const hass = this._hass;
+      if (!hass || !this.isConnected) return;
+      this._hasCal = this._calendarIds().length > 0;
+      if (!this._hasCal) { this._events = []; this._renderPlan(); return; }
+      const start = new Date(); start.setHours(0, 0, 0, 0);
+      this._events = await this._fetchEvents(start, new Date(start.getTime() + 2 * 86400000));
       this._renderPlan();
+      if (this.$ && this.$.kal.classList.contains('open')) this._loadKal();
     }
 
     /* ---------- Darstellung ---------- */
@@ -625,7 +714,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       const open = today.filter((e) => !e.allDay && !isPast(e));
       const evening = now.getHours() >= 17 || (now.getHours() >= 12 && this._hasCal && open.length === 0);
       const nextEv = open[0];
-      const row = (e, cls, sub) => `<div class="ev ${cls}"><div class="tm">${e.allDay ? 'ganztg.' : hm(e.start)}</div><div class="dot"></div><div class="tx"><div class="tt">${esc(e.title)}</div>${sub ? `<div class="sb">${esc(sub)}</div>` : ''}</div></div>`;
+      const row = (e, cls, sub) => `<div class="ev ${cls}${e.color ? ' col' : ''}"${tint(e.color)}><div class="tm">${e.allDay ? 'ganztg.' : hm(e.start)}</div><div class="dot"></div><div class="tx"><div class="tt">${esc(e.title)}</div>${sub ? `<div class="sb">${esc(sub)}</div>` : ''}</div></div>`;
       const inTxt = (e) => {
         if (e.start <= now) return 'läuft bis ' + hm(e.end);
         const diff = Math.round((e.start - now) / 60000);
@@ -663,7 +752,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
         th = `<div class="lbl">Morgen · ${esc(wd)}</div><div class="line">${esc(parts.join(' · '))}</div>`;
       }
       const sig = html + '|' + th;
-      if (sig !== this._pSig) { this._pSig = sig; this.$.today.innerHTML = html; this.$.tomo.innerHTML = th; }
+      if (sig !== this._pSig) { this._pSig = sig; this.$.today.innerHTML = html; this.$.tomo.innerHTML = th; this.$.today.classList.toggle('tint', all.some((e) => e.color)); }
     }
 
     _renderButtons() {
@@ -738,6 +827,84 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
     _moreInfo(entityId) {
       if (!entityId) return;
       this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId }, bubbles: true, composed: true }));
+    }
+
+    /* ---------- Monatsübersicht ---------- */
+
+    _openKal() {
+      const now = new Date();
+      this._kalMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      this._kalSel = dayAt(now);
+      this.$.bpop.classList.remove('open');
+      this.$.kal.classList.add('open');
+      this._armKal();
+      this._renderKal();
+      this._loadKal();
+    }
+    _closeKal() { clearTimeout(this._kalTimer); this.$.kal.classList.remove('open'); }
+    /* schließt sich von selbst, damit der Schoner wieder zu sehen ist */
+    _armKal() { clearTimeout(this._kalTimer); this._kalTimer = setTimeout(() => this._closeKal(), 90000); }
+    _kalMove(step) {
+      const now = new Date();
+      const m = step ? new Date(this._kalMonth.getFullYear(), this._kalMonth.getMonth() + step, 1) : new Date(now.getFullYear(), now.getMonth(), 1);
+      this._kalMonth = m;
+      this._kalSel = m.getFullYear() === now.getFullYear() && m.getMonth() === now.getMonth() ? dayAt(now) : m;
+      this._armKal();
+      this._renderKal();
+      this._loadKal();
+    }
+    /* erster Montag im Raster und Zahl der Wochen des gezeigten Monats */
+    _kalRange() {
+      const m = this._kalMonth;
+      const first = dayAt(m, -((m.getDay() + 6) % 7));
+      const days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+      const weeks = Math.ceil(((m.getDay() + 6) % 7 + days) / 7);
+      return { first, weeks };
+    }
+    async _loadKal() {
+      if (!this._hass) return;
+      const { first, weeks } = this._kalRange();
+      const key = first.getTime() + '|' + weeks;
+      this._kalKey = key;
+      if (this._kalData && this._kalData.key !== key) this._kalData = null;
+      if (!this._kalData) this._renderKal();
+      const events = this._calendarIds().length ? await this._fetchEvents(first, dayAt(first, weeks * 7)) : [];
+      if (this._kalKey !== key) return;   // inzwischen weitergeblättert
+      this._kalData = { key, events };
+      this._renderKal();
+    }
+    _renderKal() {
+      if (!this.$ || !this._kalMonth) return;
+      const m = this._kalMonth, today = dayAt(new Date());
+      const { first, weeks } = this._kalRange();
+      const data = this._kalData && this._kalData.key === first.getTime() + '|' + weeks ? this._kalData.events : null;
+      const events = data || [];
+      const max = weeks > 5 ? 3 : 4;
+      this.$.ktitle.textContent = m.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+      this.$.knote.textContent = data ? '' : 'lädt …';
+      this.$.kgrid.style.gridTemplateRows = `repeat(${weeks},minmax(0,1fr))`;
+      let h = '';
+      for (let i = 0; i < weeks * 7; i++) {
+        const d = dayAt(first, i);
+        const list = events.filter((e) => onDay(e, d));
+        const cls = (d.getMonth() !== m.getMonth() ? ' out' : '') + (sameDay(d, today) ? ' today' : '') + (sameDay(d, this._kalSel) ? ' sel' : '');
+        const shown = list.length > max ? list.slice(0, max - 1) : list;
+        h += `<button class="kd${cls}" type="button" data-t="${d.getTime()}" aria-label="${esc(d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' }))}, ${list.length} Termine"><span class="n">${d.getDate()}</span>${shown.map((e) => `<span class="kc"${tint(e.color)}>${e.allDay || e.start < d ? '' : hm(e.start) + ' '}${esc(e.title)}</span>`).join('')}${list.length > shown.length ? `<span class="kmore">+ ${list.length - shown.length} weitere</span>` : ''}</button>`;
+      }
+      const sel = this._kalSel;
+      const dayList = events.filter((e) => onDay(e, sel));
+      const when = (e) => (e.allDay ? 'ganztägig' : e.start < sel ? 'bis ' + hm(e.end) : hm(e.start) + (e.end > e.start ? ' – ' + hm(e.end) : ''));
+      const dl = dayList.length ? dayList.map((e) => `<div class="ke"${tint(e.color)}><div class="t1">${when(e)}</div><div class="t2">${esc(e.title)}</div>${e.where ? `<div class="t3">${esc(e.where)}</div>` : ''}</div>`).join('') : `<div class="msg">${data ? 'Keine Termine.' : ''}</div>`;
+      const colors = this._cfg.calendar_colors || {};
+      const leg = this._calendarIds().filter((id) => okColor(colors[id])).map((id) => { const st = this._hass && this._hass.states[id]; return `<span><i style="background:${okColor(colors[id])}"></i>${esc((st && st.attributes.friendly_name) || id)}</span>`; }).join('');
+      const sig = h + '|' + dl + '|' + leg;
+      if (sig === this._kSig) return;
+      this._kSig = sig;
+      this.$.kgrid.innerHTML = h;
+      this.$.kdt.textContent = sel.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+      this.$.klist.innerHTML = dl;
+      this.$.kleg.innerHTML = leg;
+      this.$.kleg.style.display = leg ? '' : 'none';
     }
 
     /* ---------- Aktionen ---------- */

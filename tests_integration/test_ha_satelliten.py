@@ -64,6 +64,16 @@ async def test_setup_panel_and_settings(hass: HomeAssistant, hass_ws_client, has
     res = await client.receive_json()
     assert not res["success"] and res["error"]["code"] == "invalid_format"
 
+    # calendar colours: {entity: "#rrggbb"}, anything else is refused
+    await client.send_json_auto_id({"type": "ha_satelliten/config/update", "settings": {
+        "calendar_colors": {"calendar.tobi": "#1e66d8"}}})
+    res = await client.receive_json()
+    assert res["success"] and res["result"]["calendar_colors"] == {"calendar.tobi": "#1e66d8"}
+    await client.send_json_auto_id({"type": "ha_satelliten/config/update", "settings": {
+        "calendar_colors": {"calendar.tobi": "red;position:fixed"}}})
+    res = await client.receive_json()
+    assert not res["success"] and res["error"]["code"] == "invalid_format"
+
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert "ha-satelliten" not in hass.data["frontend_panels"]
 
