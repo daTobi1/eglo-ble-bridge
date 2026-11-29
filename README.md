@@ -37,7 +37,8 @@ Alles, was die Tablets und Pi-Panels anzeigen, kommt als eine Integration nach H
 - **Bildschirmschoner** (`custom:satelliten-schoner-card`): Uhr, Wetter mit Stundenvorhersage, Termine heute/morgen in der Farbe ihres Kalenders, Kalendersymbol mit Monatsübersicht, Einkaufsliste, Musik, „Alles aus“, Mondphase, Helligkeitsknopf. Nach einigen Minuten ohne Berührung wechseln die Satelliten von selbst dorthin.
 - **Helligkeit** (`custom:satelliten-helligkeit-card`): Bildschirm, Helligkeit, Automatik nach Umgebungslicht mit Kurve und Lichtsensor-Auswahl – auch im Panel und auf dem Schoner.
 - **Layout-Editor** für bestehende Grundrisse aus `picture-elements`-Karten (Knopf „✥ Layout“ in der Kopfzeile).
-- **Panel „HA Satelliten“** in der Seitenleiste (nur Admins): Satelliten, neues Grundriss-Dashboard per Assistent, Schoner-Einstellungen.
+- **Panel „HA Satelliten“** in der Seitenleiste (nur Admins): Satelliten, neues Grundriss-Dashboard per Assistent, Schoner-Einstellungen, „Alle Satelliten neu laden“.
+- **Immer derselbe Stand:** Tablets und Pi-Panels laden ihr Dashboard von selbst neu, sobald in Home Assistant eine neue Version der Integration läuft.
 
 **Installation über HACS:** HACS → Benutzerdefinierte Repositories → dieses Repository als *Integration* hinzufügen → „HA Satelliten“ installieren → Home Assistant neu starten → *Einstellungen → Geräte & Dienste → Integration hinzufügen → HA Satelliten*. Danach im Panel unter „Dashboards“ ein Grundriss-Dashboard anlegen.
 

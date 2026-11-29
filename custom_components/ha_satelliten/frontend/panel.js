@@ -87,9 +87,15 @@ class HaSatellitenPanel extends HTMLElement {
         <div class="row"><span>Dieser Browser ist:</span>
           <select id="me"><option value="">kein Satellit</option>${sats.map((s) => `<option value="${esc(s.id)}"${s.id === me ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
           <span class="muted">Die App erkennt sich selbst; die Zuordnung braucht es nur für Browser ohne App (z. B. ein Pi-Kiosk).</span></div>
+        <div class="row" style="margin-top:14px"><button class="b2" id="reloadall">Alle Satelliten neu laden</button>
+          <span class="muted">Tablets und Pi-Panels laden ihr Dashboard innerhalb von etwa zwei Minuten neu. Nach einem Update der Integration tun sie das von selbst.</span></div>
       </div>
       <div id="cardhost"></div>`;
     main.querySelector('#me').addEventListener('change', (e) => { setThisSatellite(e.target.value); this._note(main, e.target.value ? 'Zugeordnet. Der Schoner zeigt in diesem Browser jetzt den Helligkeitsknopf.' : 'Zuordnung entfernt.'); });
+    main.querySelector('#reloadall').addEventListener('click', async () => {
+      try { this._settings = await saveSettings(this._hass, { reload_token: String(Date.now()) }); this._note(main, 'Die Satelliten laden ihr Dashboard innerhalb von etwa zwei Minuten neu.'); }
+      catch (e) { this._note(main, 'Fehler: ' + (e.message || e), true); }
+    });
     const card = document.createElement('satelliten-helligkeit-card');
     card.setConfig({ satellites: sats.map((s) => s.id) });
     card.hass = this._hass;
