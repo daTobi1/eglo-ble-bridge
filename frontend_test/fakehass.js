@@ -11,6 +11,8 @@ export function makeHass({ admin = true, lux = 3 } = {}) {
   add('switch.kaffee', 'off', { friendly_name: 'Kaffeemaschine' });
   add('sensor.temp_wz', '21.4', { friendly_name: 'Temperatur Wohnzimmer', unit_of_measurement: '°C', device_class: 'temperature' });
   add('todo.einkaufsliste', '3', { friendly_name: 'Einkaufsliste' });
+  add('todo.my_tasks', '4', { friendly_name: 'My tasks' });
+  add('todo.liste2', '1', { friendly_name: 'Csfirestorm' });
   add('calendar.familie', 'off', { friendly_name: 'Familie' });
   add('calendar.tobi', 'off', { friendly_name: 'Tobi' });
   add('calendar.feiertage', 'off', { friendly_name: 'Feiertage' });
@@ -31,7 +33,7 @@ export function makeHass({ admin = true, lux = 3 } = {}) {
     { id: 'tablet_k', name: 'Tablet Küche', entities: { screen: 'switch.tk_bildschirm', brightness: 'number.tk_helligkeit', auto: 'switch.tk_auto', auto_min: 'number.tk_min', auto_max: 'number.tk_max', auto_full_lux: 'number.tk_lux', illuminance: 'sensor.tk_licht' } },
     { id: 'pi_flur', name: 'Display Gang', entities: { screen: 'switch.pi_bildschirm', brightness: 'number.pi_helligkeit', auto: 'switch.pi_auto', auto_min: 'number.pi_min', auto_max: 'number.pi_max', auto_full_lux: 'number.pi_lux', light_source: 'select.pi_licht' } },
   ];
-  let settings = { idle_minutes: 5, weather: 'weather.forecast_home', calendars: [], calendar_colors: { 'calendar.familie': '#4caf50', 'calendar.tobi': '#1e66d8' }, todo: 'todo.einkaufsliste', music_player: 'media_player.kueche', music_name: 'Küche', all_off_script: 'script.alles_aus', forecast_hours: 16, dim: true, dashboards: [{ dashboard: 'grundriss-test', home: 'grundriss', saver: 'schoner' }], stay_on: '', editor_dashboards: [], reload_token: '', version: 'test', loaded: true };
+  let settings = { idle_minutes: 5, weather: 'weather.forecast_home', calendars: [], calendar_colors: { 'calendar.familie': '#4caf50', 'calendar.tobi': '#1e66d8' }, todo: 'todo.einkaufsliste', tasks: ['todo.my_tasks', 'todo.liste2'], music_player: 'media_player.kueche', music_name: 'Küche', all_off_script: 'script.alles_aus', forecast_hours: 16, dim: true, dashboards: [{ dashboard: 'grundriss-test', home: 'grundriss', saver: 'schoner' }], stay_on: '', editor_dashboards: [], reload_token: '', version: 'test', loaded: true };
   const lovelace = { 'grundriss-test': { views: [{ path: 'grundriss', cards: [{ type: 'custom:satelliten-grundriss-card', id: 'g-test', image: 'plan.svg', elements: [{ entity: 'light.kueche', x: 30, y: 40 }, { entity: 'sensor.temp_wz', x: 65, y: 55 }] }] }] } };
   const calls = [];
   const hass = {
@@ -52,7 +54,11 @@ export function makeHass({ admin = true, lux = 3 } = {}) {
       if (msg.type === 'lovelace/config/save') { lovelace[msg.url_path] = msg.config; return null; }
       if (msg.type === 'lovelace/dashboards/list') return Object.keys(lovelace).map((k) => ({ url_path: k, title: k, mode: 'storage' }));
       if (msg.type === 'lovelace/dashboards/create') { lovelace[msg.url_path] = { views: [] }; return {}; }
-      if (msg.type === 'todo/item/list') return { items: [{ uid: '1', summary: 'Milch', status: 'needs_action' }] };
+      if (msg.type === 'todo/item/list') {
+        if (msg.entity_id === 'todo.my_tasks') return { items: [{ uid: 't1', summary: 'Wäsche waschen', status: 'needs_action' }, { uid: 't2', summary: 'Wäsche aufhängen', status: 'needs_action', due: '2026-11-26' }, { uid: 't3', summary: 'Abspülen', status: 'needs_action', due: '2099-01-02' }, { uid: 't4', summary: 'den Müll rausbringen', status: 'needs_action', due: '2022-08-05' }] };
+        if (msg.entity_id === 'todo.liste2') return { items: [{ uid: 'u1', summary: 'Klaus B-Day', status: 'needs_action', due: '2026-11-23' }] };
+        return { items: [{ uid: '1', summary: 'Milch', status: 'needs_action' }] };
+      }
       return null;
     },
     callApi: async (method, path) => {

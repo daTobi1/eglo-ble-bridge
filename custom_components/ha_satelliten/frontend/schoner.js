@@ -1,5 +1,5 @@
 /* HA Satelliten – Bildschirmschoner (Design B · Tagesplan)
- * Uhr, Wetter mit Stundenvorhersage, Termine heute/morgen, Einkauf, Musik, Alles aus, Helligkeit.
+ * Uhr, Wetter mit Stundenvorhersage, Termine heute/morgen, Einkauf, Aufgaben, Musik, Alles aus, Helligkeit.
  * Termine tragen die Farbe ihres Kalenders; das Kalendersymbol öffnet die Monatsübersicht.
  * Hintergrund folgt Wetter (weather.*) und Tageszeit (sun.sun), nachts mit der echten Mondphase.
  * Grundeinstellungen kommen aus der Integration (Seitenleiste „HA Satelliten“); Werte in der
@@ -15,6 +15,7 @@ import { brightnessFor, currentDashboard, dashboardEntry, loadSatellites, loadSe
     calendars: null,
     calendar_colors: null,
     todo: 'todo.einkaufsliste',
+    tasks: [],
     music_player: '',
     music_name: 'Musik',
     all_off_script: '',
@@ -28,6 +29,7 @@ import { brightnessFor, currentDashboard, dashboardEntry, loadSatellites, loadSe
     const o = {};
     for (const k of ['weather', 'todo', 'music_player', 'music_name', 'all_off_script', 'dim']) if (s[k] !== undefined) o[k] = s[k];
     if (Array.isArray(s.calendars) && s.calendars.length) o.calendars = s.calendars;
+    if (Array.isArray(s.tasks)) o.tasks = s.tasks;
     if (s.calendar_colors && Object.keys(s.calendar_colors).length) o.calendar_colors = s.calendar_colors;
     if (s.forecast_hours) o.hours = s.forecast_hours;
     const d = dashboardEntry(s, currentDashboard());
@@ -234,6 +236,19 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
 .act{min-height:64px;padding:10px 16px;border-radius:18px;background:#1a2238;border:1px solid #2c3550;display:flex;align-items:center;gap:10px;font-size:17px;font-weight:500;color:#fff}
 .act span.g{flex-grow:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .act .badge{min-width:28px;padding:2px 8px;border-radius:999px;background:#ffcf70;color:#14192b;font-weight:600;text-align:center}
+.act .badge.red{background:#ff6b5e;color:#fff}
+.tabs{display:flex;gap:10px;flex-wrap:wrap}
+.tab{height:48px;padding:0 18px;border-radius:999px;background:#1a2238;border:1px solid #2c3550;color:#fff;font-size:17px;font-weight:500;display:flex;align-items:center;gap:8px}
+.tab.on{background:#ffcf70;border-color:#ffcf70;color:#14192b}
+.items.scroll{flex-grow:1;min-height:0;overflow-y:auto;align-content:start;grid-template-columns:minmax(0,1fr);gap:10px}
+.items.scroll .item{min-height:58px}
+.acts.four{gap:10px}
+.acts.four .act{position:relative;flex-direction:column;justify-content:center;gap:4px;min-height:78px;padding:8px 6px;font-size:16px;text-align:center}
+.acts.four .act span.g{flex-grow:0;max-width:100%}
+.acts.four .act .badge{position:absolute;top:6px;right:8px;min-width:24px;padding:1px 6px;font-size:14px}
+.item .due{margin-left:auto;flex-shrink:0;font-size:15px;color:#aeb9cf}
+.item .due.late{color:#ff8a80}
+.item .due.today{color:#ffcf70}
 .act.hot{background:#ffcf70;border-color:#ffcf70;color:#14192b}
 .act.off{color:#98a4bb}
 .sheet{position:absolute;left:0;top:0;right:0;bottom:0;padding:32px 36px;border-radius:28px;background:#0b0f1c;display:none;flex-direction:column;gap:22px}
@@ -327,6 +342,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       this._fit();
       this._tickId = setInterval(() => this._tick(), 5000);
       this._calId = setInterval(() => this._loadCalendar(), 5 * 60 * 1000);
+      this._taskId = setInterval(() => this._loadTaskCounts(), 5 * 60 * 1000);
       this._tick();
       if (this._hass) { this._subscribe(); this._loadCalendar(); }
     }
@@ -334,7 +350,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
     disconnectedCallback() {
       window.removeEventListener('resize', this._onResize);
       document.removeEventListener('visibilitychange', this._onVis);
-      clearInterval(this._tickId); clearInterval(this._calId);
+      clearInterval(this._tickId); clearInterval(this._calId); clearInterval(this._taskId);
       clearTimeout(this._sheetTimer); clearTimeout(this._offTimer); clearTimeout(this._kalTimer);
       if (this._offSettings) this._offSettings();
       this._dropSubs();
@@ -390,6 +406,10 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffcf70" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2.5l2 11h10l2-8H7"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>
       <span class="g">Einkauf</span><span class="badge" id="shopn">0</span>
      </button>
+     <button class="act hide" id="btask" type="button">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffcf70" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M3.5 6l1.200 1.200L7 5M3.5 12l1.200 1.200L7 11M3.5 18l1.200 1.200L7 17"/></svg>
+      <span class="g">Aufgaben</span><span class="badge" id="taskn">0</span>
+     </button>
      <button class="act" id="bmusic" type="button"><span id="micon"></span><span class="g" id="mlabel"></span></button>
      <button class="act" id="boff" type="button">
       <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.7.7-1 1.300-1 2H9c0-.7-.3-1.300-1-2z"/></svg>
@@ -398,9 +418,10 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
     </div>
     <div class="sheet" id="sheet">
      <div class="sh">
-      <div style="display:flex;align-items:baseline;gap:14px"><div style="font-size:30px;font-weight:600">Einkaufsliste</div><div style="font-size:16px;color:#aeb9cf" id="sheetn"></div></div>
-      <button class="x" id="sheetx" type="button" aria-label="Einkaufsliste schließen"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <div style="display:flex;align-items:baseline;gap:14px"><div style="font-size:30px;font-weight:600" id="sheett">Einkaufsliste</div><div style="font-size:16px;color:#aeb9cf" id="sheetn"></div></div>
+      <button class="x" id="sheetx" type="button" aria-label="Liste schließen"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
      </div>
+     <div class="tabs" id="tabs"></div>
      <div class="items" id="items"></div>
      <div style="margin-top:auto;font-size:16px;color:#aeb9cf" id="sheetnote">Antippen hakt einen Eintrag ab. Schließt sich nach 30 Sekunden von selbst.</div>
     </div>
@@ -430,6 +451,11 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       this.$.plan.addEventListener('click', stop(() => navigate(homeOf(this._cfg))));
       this.$.hours.addEventListener('click', stop(() => { if (this._cfg.weather_path) navigate(this._cfg.weather_path); else this._moreInfo(this._cfg.weather); }));
       this.$.bshop.addEventListener('click', stop(() => this._openSheet()));
+      this.$.btask.addEventListener('click', stop(() => this._openTasks()));
+      this.$.tabs.addEventListener('click', stop((e) => {
+        const b = e.target.closest ? e.target.closest('.tab') : null;
+        if (b) { this._taskList = b.dataset.id; this._loadSheet(); }
+      }));
       this.$.sheetx.addEventListener('click', stop(() => this._closeSheet()));
       this.$.bmusic.addEventListener('click', stop(() => this._toggleMusic()));
       this.$.bright.addEventListener('click', stop(() => this._toggleBright()));
@@ -764,13 +790,18 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       const playing = s === 'playing';
       const usable = ['playing', 'paused', 'idle', 'on', 'buffering'].includes(s);
       const hasMusic = !!this._cfg.music_player, hasOff = !!this._cfg.all_off_script;
-      const sig = s + (this._offStage || 0) + hasMusic + hasOff;
+      const tasks = (this._cfg.tasks || []).filter((id) => st[id]);
+      const hasTasks = tasks.length > 0;
+      this._renderTaskBadge(tasks);
+      const sig = s + (this._offStage || 0) + hasMusic + hasOff + hasTasks;
       this._renderBright();
       if (sig !== this._bSig) {
         this._bSig = sig;
         this.$.bmusic.classList.toggle('hide', !hasMusic);
         this.$.boff.classList.toggle('hide', !hasOff);
-        this.$.bshop.parentElement.style.gridTemplateColumns = `repeat(${1 + hasMusic + hasOff},minmax(0,1fr))`;
+        this.$.btask.classList.toggle('hide', !hasTasks);
+        this.$.bshop.parentElement.style.gridTemplateColumns = `repeat(${1 + hasTasks + hasMusic + hasOff},minmax(0,1fr))`;
+        this.$.bshop.parentElement.classList.toggle('four', 1 + hasTasks + hasMusic + hasOff > 3);
         this.$.micon.innerHTML = playing ? '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="#ffcf70"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>' : `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="${usable ? '#ffcf70' : '#98a4bb'}"><path d="M8 5l11 7-11 7z"/></svg>`;
         this.$.mlabel.textContent = this._cfg.music_name + (playing ? ' läuft' : s === 'paused' ? ' pausiert' : usable ? ' starten' : ' aus');
         this.$.bmusic.classList.toggle('off', !usable);
@@ -929,36 +960,112 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       this._renderButtons();
     }
 
-    async _openSheet() {
+    /* Die Klappliste zeigt entweder die Einkaufsliste oder eine der Aufgabenlisten (Google Tasks u. a.). */
+    _sheetEntity() { return this._sheetMode === 'tasks' ? this._taskList : this._cfg.todo; }
+    _openSheet() { this._sheetMode = 'shop'; this._loadSheet(); }
+    _openTasks() {
+      const lists = (this._cfg.tasks || []).filter((id) => this._hass.states[id]);
+      if (!lists.length) return;
+      if (!lists.includes(this._taskList)) this._taskList = lists[0];
+      this._sheetMode = 'tasks';
+      this._loadSheet();
+    }
+    async _loadSheet() {
+      const tasks = this._sheetMode === 'tasks';
       this.$.sheet.classList.add('open');
       this._armSheet();
+      this.$.sheett.textContent = tasks ? 'Aufgaben' : 'Einkaufsliste';
+      this.$.items.classList.toggle('scroll', tasks);
+      this._renderTabs();
       this.$.items.innerHTML = '';
       this.$.sheetn.textContent = 'lädt …';
+      const id = this._sheetEntity();
       try {
-        const r = await this._hass.callWS({ type: 'todo/item/list', entity_id: this._cfg.todo });
+        const r = await this._hass.callWS({ type: 'todo/item/list', entity_id: id });
+        if (id !== this._sheetEntity()) return;
         this._items = ((r && r.items) || []).filter((i) => i.status === 'needs_action');
+        if (tasks) this._items = sortTasks(this._items);
       } catch (e) { this._items = null; }
       this._renderItems();
     }
-    _armSheet() { clearTimeout(this._sheetTimer); this._sheetTimer = setTimeout(() => this._closeSheet(), 30000); }
-    _closeSheet() { clearTimeout(this._sheetTimer); this.$.sheet.classList.remove('open'); }
+    _renderTabs() {
+      const tasks = this._sheetMode === 'tasks';
+      const lists = tasks ? (this._cfg.tasks || []).filter((id) => this._hass.states[id]) : [];
+      this.$.tabs.style.display = lists.length > 1 ? '' : 'none';
+      this.$.tabs.innerHTML = lists.length > 1 ? lists.map((id) => {
+        const st = this._hass.states[id];
+        const n = st && !isNaN(Number(st.state)) ? ` ${st.state}` : '';
+        return `<button class="tab${id === this._taskList ? ' on' : ''}" type="button" data-id="${esc(id)}">${esc(listName(st))}${n}</button>`;
+      }).join('') : '';
+    }
+    _armSheet() { clearTimeout(this._sheetTimer); this._sheetTimer = setTimeout(() => this._closeSheet(), this._sheetMode === 'tasks' ? 60000 : 30000); }
+    _closeSheet() { clearTimeout(this._sheetTimer); this.$.sheet.classList.remove('open'); this._loadTaskCounts(); }
     _renderItems() {
+      const tasks = this._sheetMode === 'tasks';
       if (!this._items) { this.$.sheetn.textContent = ''; this.$.items.innerHTML = '<div class="msg">Die Liste konnte nicht geladen werden.</div>'; return; }
       const open = this._items.filter((i) => !i._bought).length;
       this.$.sheetn.textContent = open + ' offen';
-      const shown = this._items.slice(0, 12);
-      this.$.items.innerHTML = shown.length ? shown.map((i) => `<button class="item${i._bought ? ' bought' : ''}" type="button" data-uid="${esc(i.uid)}" aria-pressed="${!!i._bought}"><span class="mk"></span><span class="nm">${esc(i.summary)}</span></button>`).join('') : '<div class="msg">Die Einkaufsliste ist leer.</div>';
-      this.$.sheetnote.textContent = this._items.length > 12 ? `Es werden die ersten 12 von ${this._items.length} Einträgen gezeigt. Antippen hakt ab.` : 'Antippen hakt einen Eintrag ab. Schließt sich nach 30 Sekunden von selbst.';
+      const max = tasks ? 40 : 12;
+      const shown = this._items.slice(0, max);
+      const today = dayKey(new Date());
+      const due = (i) => {
+        if (!tasks || !i.due) return '';
+        const k = String(i.due).slice(0, 10);
+        const [y, m, d] = k.split('-').map(Number);
+        const txt = `${d}.${m}.${y === new Date().getFullYear() ? '' : String(y).slice(2)}`;
+        if (k < today) return `<span class="due late">seit ${txt}</span>`;
+        if (k === today) return '<span class="due today">heute</span>';
+        return `<span class="due">${txt}</span>`;
+      };
+      this.$.items.innerHTML = shown.length ? shown.map((i) => `<button class="item${i._bought ? ' bought' : ''}" type="button" data-uid="${esc(i.uid)}" aria-pressed="${!!i._bought}"><span class="mk"></span><span class="nm">${esc(i.summary)}</span>${due(i)}</button>`).join('') : `<div class="msg">${tasks ? 'Keine offenen Aufgaben.' : 'Die Einkaufsliste ist leer.'}</div>`;
+      this.$.sheetnote.textContent = this._items.length > max ? `Es werden die ersten ${max} von ${this._items.length} Einträgen gezeigt. Antippen hakt ab.`
+        : tasks ? 'Antippen hakt eine Aufgabe ab. Überfällige stehen oben. Schließt sich nach einer Minute von selbst.'
+        : 'Antippen hakt einen Eintrag ab. Schließt sich nach 30 Sekunden von selbst.';
     }
     _buy(uid) {
       this._armSheet();
       const it = (this._items || []).find((i) => String(i.uid) === String(uid));
       if (!it) return;
       it._bought = !it._bought;
-      this._hass.callService('todo', 'update_item', { item: it.uid, status: it._bought ? 'completed' : 'needs_action' }, { entity_id: this._cfg.todo });
+      this._hass.callService('todo', 'update_item', { item: it.uid, status: it._bought ? 'completed' : 'needs_action' }, { entity_id: this._sheetEntity() });
       this._renderItems();
     }
+
+    /* Zahl am Knopf „Aufgaben“: fällige und überfällige Aufgaben (rot), sonst alle offenen. */
+    _renderTaskBadge(lists) {
+      if (!lists.length) return;
+      const sig = lists.map((id) => id + '=' + this._hass.states[id].state).join(',');
+      if (sig !== this._taskSig) { this._taskSig = sig; this._loadTaskCounts(); }
+      const total = lists.reduce((a, id) => a + (Number(this._hass.states[id].state) || 0), 0);
+      const dueN = this._taskDue;
+      const red = dueN > 0;
+      this.$.taskn.textContent = red ? dueN : total;
+      this.$.taskn.classList.toggle('red', red);
+      this.$.btask.setAttribute('aria-label', `Aufgaben: ${total} offen${red ? `, ${dueN} fällig` : ''}`);
+    }
+    async _loadTaskCounts() {
+      if (!this._hass || !this._cfg) return;
+      const lists = (this._cfg.tasks || []).filter((id) => this._hass.states[id]);
+      if (!lists.length) return;
+      const today = dayKey(new Date());
+      let n = 0;
+      for (const id of lists) {
+        try {
+          const r = await this._hass.callWS({ type: 'todo/item/list', entity_id: id });
+          n += ((r && r.items) || []).filter((i) => i.status === 'needs_action' && i.due && String(i.due).slice(0, 10) <= today).length;
+        } catch (e) { /* Liste nicht erreichbar: zählt nicht */ }
+      }
+      if (n !== this._taskDue) { this._taskDue = n; this._bSig = null; this._renderButtons(); }
+    }
   }
+
+  const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const listName = (st) => (st && st.attributes && st.attributes.friendly_name) || (st && st.entity_id) || '';
+  /* Überfällige und fällige zuerst (ältestes Datum oben), dann mit späterem Datum, dann ohne Datum. */
+  const sortTasks = (items) => items.map((i, n) => [i, n]).sort(([a, x], [b, y]) => {
+    const da = a.due ? String(a.due).slice(0, 10) : '9999', db = b.due ? String(b.due).slice(0, 10) : '9999';
+    return da < db ? -1 : da > db ? 1 : x - y;
+  }).map(([i]) => i);
 
   /* Alter Name bleibt nutzbar, damit bestehende Dashboards weiterlaufen. */
   for (const name of ['satelliten-schoner-card', 'tablet-schoner-card']) {

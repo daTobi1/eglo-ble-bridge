@@ -216,6 +216,7 @@ class HaSatellitenPanel extends HTMLElement {
           <label for="forecast_hours">Stunden in der Vorhersage</label><input id="forecast_hours" type="number" min="1" max="24" value="${esc(s.forecast_hours)}">
           <label>Kalender und Farben</label><div class="cals">${ids('calendar').map(calRow).join('') || '<span class="muted">Keine Kalender vorhanden.</span>'}<span class="muted">Angehakte Kalender erscheinen auf dem Schoner und in der Monatsübersicht (keiner angehakt = alle). Termine werden mit der Farbe ihres Kalenders hinterlegt.</span></div>
           <label for="todo">Einkaufsliste</label>${sel('todo', 'todo', '(keine)')}
+          <label>Aufgabenlisten (Knopf „Aufgaben“)</label><div class="cals">${ids('todo').map((id) => `<label><input type="checkbox" class="task" value="${esc(id)}"${(s.tasks || []).includes(id) ? ' checked' : ''}>${esc(name(id))}</label>`).join('') || '<span class="muted">Keine Listen vorhanden.</span>'}<span class="muted">Angehakte Listen (z. B. Google Tasks) erscheinen hinter dem Knopf „Aufgaben“. Keine angehakt = kein Knopf.</span></div>
           <label for="music_player">Musik-Knopf</label>${sel('music_player', 'media_player', '(kein Knopf)')}
           <label for="music_name">Name auf dem Musik-Knopf</label><input id="music_name" value="${esc(s.music_name)}">
           <label for="all_off_script">„Alles aus“-Knopf</label>${sel('all_off_script', 'script', '(kein Knopf)')}
@@ -235,7 +236,7 @@ class HaSatellitenPanel extends HTMLElement {
         idle_minutes: Number(v('idle_minutes')) || 5, weather: v('weather'), forecast_hours: Number(v('forecast_hours')) || 16,
         calendars: [...main.querySelectorAll('.cal:checked')].map((c) => c.value),
         calendar_colors: Object.fromEntries([...main.querySelectorAll('.calrow')].filter((r) => r.querySelector('.colsel').value).map((r) => [r.dataset.id, r.querySelector('.colpick').value.toLowerCase()])),
-        todo: v('todo'), music_player: v('music_player'),
+        todo: v('todo'), tasks: [...main.querySelectorAll('.task:checked')].map((c) => c.value), music_player: v('music_player'),
         music_name: v('music_name').trim() || 'Musik', all_off_script: v('all_off_script'), stay_on: v('stay_on'), dim: main.querySelector('#dim').checked,
       };
       try { this._settings = await saveSettings(this._hass, changes); this._note(main, 'Gespeichert. Die Schoner übernehmen es innerhalb von zwei Minuten.'); }
