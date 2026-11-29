@@ -16,6 +16,7 @@ import { brightnessFor, currentDashboard, dashboardEntry, loadSatellites, loadSe
     calendar_colors: null,
     todo: 'todo.einkaufsliste',
     tasks: [],
+    task_names: {},
     music_player: '',
     music_name: 'Musik',
     all_off_script: '',
@@ -30,6 +31,7 @@ import { brightnessFor, currentDashboard, dashboardEntry, loadSatellites, loadSe
     for (const k of ['weather', 'todo', 'music_player', 'music_name', 'all_off_script', 'dim']) if (s[k] !== undefined) o[k] = s[k];
     if (Array.isArray(s.calendars) && s.calendars.length) o.calendars = s.calendars;
     if (Array.isArray(s.tasks)) o.tasks = s.tasks;
+    if (s.task_names && typeof s.task_names === 'object') o.task_names = s.task_names;
     if (s.calendar_colors && Object.keys(s.calendar_colors).length) o.calendar_colors = s.calendar_colors;
     if (s.forecast_hours) o.hours = s.forecast_hours;
     const d = dashboardEntry(s, currentDashboard());
@@ -995,7 +997,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       this.$.tabs.innerHTML = lists.length > 1 ? lists.map((id) => {
         const st = this._hass.states[id];
         const n = st && !isNaN(Number(st.state)) ? ` ${st.state}` : '';
-        return `<button class="tab${id === this._taskList ? ' on' : ''}" type="button" data-id="${esc(id)}">${esc(listName(st))}${n}</button>`;
+        return `<button class="tab${id === this._taskList ? ' on' : ''}" type="button" data-id="${esc(id)}">${esc((this._cfg.task_names || {})[id] || listName(st))}${n}</button>`;
       }).join('') : '';
     }
     _armSheet() { clearTimeout(this._sheetTimer); this._sheetTimer = setTimeout(() => this._closeSheet(), this._sheetMode === 'tasks' ? 60000 : 30000); }
