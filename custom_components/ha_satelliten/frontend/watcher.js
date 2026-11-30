@@ -2,6 +2,7 @@
  * vom Dashboard auf dessen Schoner-Ansicht. Welche Dashboards einen Schoner haben, steht in
  * den Einstellungen (Seitenleiste „HA Satelliten“).
  * Aktiv auf Satelliten (App meldet „HASatellit/…“ im User-Agent) und auf Android-Geräten.
+ * Mit „Satelliten starten auf dem Schoner“ geht ein Satellit nach dem Laden einmal direkt dorthin.
  * Auf einem Gerät abschalten: localStorage.tabletSchoner = '0'; erzwingen (z. B. am PC): '1'.
  *
  * Außerdem hält er alle Satelliten (Tablets und Pi-Panels) auf demselben Stand: Läuft in Home
@@ -48,7 +49,7 @@ if (!window.__haSatellitenWatch) {
     return /HASatellit\/|Android/i.test(navigator.userAgent);
   };
 
-  setInterval(async () => {
+  const tick = async () => {
     try {
       if (!enabled()) return;
       const hass = getHass();
@@ -57,11 +58,15 @@ if (!window.__haSatellitenWatch) {
       if (s && sync(s)) return;
       if (!s || !Array.isArray(s.dashboards)) return;
       const p = location.pathname;
+      const first = !W.started;   // erster Durchlauf nach dem Laden der Seite
+      W.started = true;
       const d = s.dashboards.find((x) => (p + '/').startsWith(`/${x.dashboard}/`));
       if (!d) return;
       if (/[?&](edit=1|layout|bearbeiten)/.test(location.search)) return;
       const saver = `/${d.dashboard}/${d.saver || 'schoner'}`;
       const home = `/${d.dashboard}${d.home ? '/' + d.home : ''}`;
+      // Startseite: einmal nach dem Laden vom Grundriss direkt auf den Schoner
+      if (first && s.start_saver && p === home) { W.last = Date.now(); navigate(saver); return; }
       const stayEnt = s.stay_on && hass.states[s.stay_on];
       const stay = !!(stayEnt && stayEnt.state === 'on');
       if (p === saver) {
@@ -81,5 +86,7 @@ if (!window.__haSatellitenWatch) {
         navigate(saver);
       }
     } catch (e) { /* ignore */ }
-  }, 10000);
+  };
+  setInterval(tick, 10000);
+  setTimeout(tick, 2500);
 }
