@@ -48,6 +48,9 @@ DEFAULTS: dict = {
     "todo": "todo.einkaufsliste",
     # task lists behind the "Aufgaben" button (e.g. Google Tasks); empty = no button
     "tasks": [],
+    # shopping lists behind the "Einkauf" button, in tab order; empty = only "todo"
+    "shopping": [],
+    "shopping_names": {},
     # display name per task list on the tabs: {"todo.my_tasks": "Cindy"}; empty = name from Home Assistant
     "task_names": {},
     "music_player": "",
