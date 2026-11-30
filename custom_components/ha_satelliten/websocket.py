@@ -36,6 +36,7 @@ SETTINGS_SCHEMA = vol.Schema({
     vol.Optional("all_off_script"): cv.string,
     vol.Optional("forecast_hours"): vol.All(vol.Coerce(int), vol.Range(min=1, max=24)),
     vol.Optional("dim"): cv.boolean,
+    vol.Optional("start_saver"): cv.boolean,
     vol.Optional("dashboards"): [_DASHBOARD],
     vol.Optional("stay_on"): cv.string,
     vol.Optional("editor_dashboards"): [cv.string],

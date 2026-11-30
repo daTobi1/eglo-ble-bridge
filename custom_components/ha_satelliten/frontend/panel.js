@@ -229,6 +229,7 @@ class HaSatellitenPanel extends HTMLElement {
           <label for="all_off_script">„Alles aus“-Knopf</label>${sel('all_off_script', 'script', '(kein Knopf)')}
           <label for="stay_on">Kein Schoner, solange an</label>${sel('stay_on', 'input_boolean', '(immer Schoner)')}
           <label for="dim">Nachts abdunkeln</label><input id="dim" type="checkbox"${s.dim ? ' checked' : ''}>
+          <label for="start_saver">Satelliten starten auf dem Schoner</label><div><input id="start_saver" type="checkbox"${s.start_saver ? ' checked' : ''}> <span class="muted">Nach dem Laden (Neustart, „Dashboard neu laden“) zeigen Tablets und Pi-Panels zuerst den Schoner statt des Grundrisses – egal, welche Startadresse am Gerät eingetragen ist.</span></div>
         </div>
         <div class="row" style="margin-top:14px"><button class="b" id="ssave">Speichern</button></div>
       </div>`;
@@ -250,7 +251,7 @@ class HaSatellitenPanel extends HTMLElement {
         calendar_colors: Object.fromEntries([...main.querySelectorAll('.calrow:not(.taskrow)')].filter((r) => r.querySelector('.colsel').value).map((r) => [r.dataset.id, r.querySelector('.colpick').value.toLowerCase()])),
         todo: v('todo'), tasks: [...main.querySelectorAll('.task:checked')].map((c) => c.value),
         task_names: Object.fromEntries([...main.querySelectorAll('.taskrow')].map((r) => [r.dataset.id, r.querySelector('.tname').value.trim()]).filter(([, n]) => n)), music_player: v('music_player'),
-        music_name: v('music_name').trim() || 'Musik', all_off_script: v('all_off_script'), stay_on: v('stay_on'), dim: main.querySelector('#dim').checked,
+        music_name: v('music_name').trim() || 'Musik', all_off_script: v('all_off_script'), stay_on: v('stay_on'), dim: main.querySelector('#dim').checked, start_saver: main.querySelector('#start_saver').checked,
       };
       try { this._settings = await saveSettings(this._hass, changes); this._note(main, 'Gespeichert. Die Schoner übernehmen es innerhalb von zwei Minuten.'); }
       catch (e) { this._note(main, 'Fehler: ' + (e.message || e), true); }

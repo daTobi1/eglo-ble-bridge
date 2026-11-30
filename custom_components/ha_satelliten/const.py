@@ -55,6 +55,8 @@ DEFAULTS: dict = {
     "all_off_script": "",
     "forecast_hours": 16,
     "dim": True,
+    # satellites switch to the saver right after loading the dashboard (start page = saver)
+    "start_saver": False,
     # dashboards with a screensaver: {"dashboard": "grundriss-2d", "home": "tablet", "saver": "schoner"}
     "dashboards": [],
     # while this entity is "on", the screensaver does not start (e.g. a baby monitor camera)

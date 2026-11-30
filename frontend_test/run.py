@@ -81,6 +81,12 @@ async def main():
         await pg.wait_for_function('window.marke === undefined', timeout=15000)
         await pg.wait_for_function('window.ready')
         print('neu geladen', await pg.evaluate("sessionStorage.getItem('haSatellitenReload')") is not None)
+        # --- Startseite: mit start_saver springt ein Satellit nach dem Laden vom Grundriss auf den Schoner
+        p2 = await b.new_page(viewport={'width': 1280, 'height': 800})
+        await p2.add_init_script("window.FAKE_START_SAVER = true; localStorage.setItem('tabletSchoner','1')")
+        await p2.goto(B + '/x?w=grundriss'); await p2.wait_for_function('window.ready'); await p2.wait_for_timeout(4000)
+        assert (await p2.evaluate("location.pathname")) == '/grundriss-test/schoner', await p2.evaluate("location.pathname")
+        print('start auf schoner ok'); await p2.close()
         await pg.evaluate("localStorage.removeItem('tabletSchoner')")
         # --- Panel
         await pg.set_viewport_size({'width': 1100, 'height': 900})
