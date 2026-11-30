@@ -74,6 +74,11 @@ export function makeHass({ admin = true, lux = 3 } = {}) {
           { summary: 'Frühstück bei Oma', start: { dateTime: at(0, 0, 5) }, end: { dateTime: at(0, 0, 10) } },
           { summary: 'Volleyballtraining', start: { dateTime: at(0, 23, 50) }, end: { dateTime: at(0, 23, 59) }, location: 'Turnhalle' },
           { summary: 'Schwimmkurs', start: { dateTime: at(1, 16) }, end: { dateTime: at(1, 17) } },
+          { summary: 'Bäcker', start: { dateTime: at(1, 7) }, end: { dateTime: at(1, 7, 30) } },
+          { summary: 'Elternabend', start: { dateTime: at(1, 19) }, end: { dateTime: at(1, 20) }, location: 'Schule' },
+          { summary: 'Müll raus', start: { dateTime: at(1, 6) }, end: { dateTime: at(1, 6, 15) } },
+          { summary: 'Paket abholen', start: { dateTime: at(1, 12) }, end: { dateTime: at(1, 12, 30) } },
+          { summary: 'Volleyball', start: { dateTime: at(1, 20, 30) }, end: { dateTime: at(1, 22) } },
           { summary: 'Kinderarzt', start: { dateTime: at(3, 9, 30) }, end: { dateTime: at(3, 10) } },
         ],
         'calendar.tobi': [

@@ -234,6 +234,11 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
 .tomo .tt1{font-size:26px;font-weight:600}
 .tomo .ts{font-size:16px;color:#aeb9cf;text-align:right}
 .tomo .line{font-size:19px}
+.tomo.can{cursor:pointer}
+.tomo .chev{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:15px;color:#ffcf70;white-space:nowrap}
+.tomo .chev svg{width:22px;height:22px}
+.tomo.open{border-top-color:#ffcf70}
+.tomo .lblrow{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .act{min-height:64px;padding:10px 16px;border-radius:18px;background:#1a2238;border:1px solid #2c3550;display:flex;align-items:center;gap:10px;font-size:17px;font-weight:500;color:#fff}
 .act span.g{flex-grow:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -454,6 +459,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       this.$.hours.addEventListener('click', stop(() => { if (this._cfg.weather_path) navigate(this._cfg.weather_path); else this._moreInfo(this._cfg.weather); }));
       this.$.bshop.addEventListener('click', stop(() => this._openSheet()));
       this.$.btask.addEventListener('click', stop(() => this._openTasks()));
+      this.$.tomo.addEventListener('click', stop(() => this._toggleTomo()));
       this.$.tabs.addEventListener('click', stop((e) => {
         const b = e.target.closest ? e.target.closest('.tab') : null;
         if (b) { this._taskList = b.dataset.id; this._loadSheet(); }
@@ -768,8 +774,17 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       const wTom = dly ? `${isNaN(Number(dly.temperature)) ? '' : Math.round(dly.temperature) + '°, '}${LABEL[dly.condition] || ''}` : '';
       const wd = tomorrow.toLocaleDateString('de-DE', { weekday: 'long' });
       let th = '';
-      if (evening) {
-        th = `<div class="th"><div class="tt1">Morgen</div><div class="ts">${esc(wd)}${wTom ? ' · ' + esc(wTom) : ''}</div></div>`;
+      const canOpen = !!this._hasCal && tomo.length > 0;
+      if (!canOpen) this._tomoOpen = false;
+      const chev = (up) => `<span class="chev">${up ? 'alle anzeigen' : 'zuklappen'}<svg viewBox="0 0 24 24" fill="none" stroke="#ffcf70" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg></span>`;
+      if (this._tomoOpen) {
+        // aufgeklappt: „Morgen“ nimmt den Platz von „Heute“ ein und zeigt alle Termine
+        const maxT = 7;
+        th = `<div class="th"><div class="tt1">Morgen</div><div class="ts">${esc(wd)}${wTom ? ' · ' + esc(wTom) : ''}</div>${chev(false)}</div>`
+          + `<div class="list" style="gap:10px">${tomo.slice(0, maxT).map((e) => row(e, 'tom', e.where || '')).join('')}</div>`
+          + (tomo.length > maxT ? `<div class="note">+ ${tomo.length - maxT} weitere</div>` : '');
+      } else if (evening) {
+        th = `<div class="th"><div class="tt1">Morgen</div><div class="ts">${esc(wd)}${wTom ? ' · ' + esc(wTom) : ''}</div>${tomo.length > 4 ? chev(true) : ''}</div>`;
         if (this._hasCal) th += tomo.length ? `<div class="list" style="gap:10px">${tomo.slice(0, 4).map((e) => row(e, 'tom', '')).join('')}</div>${tomo.length > 4 ? `<div class="note">+ ${tomo.length - 4} weitere</div>` : ''}` : '<div class="line">Keine Termine.</div>';
       } else {
         const first = tomo.find((e) => !e.allDay) || tomo[0];
@@ -777,10 +792,29 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
         if (this._hasCal) parts.push(tomo.length ? `${tomo.length} ${tomo.length === 1 ? 'Termin' : 'Termine'}` : 'keine Termine');
         if (first) parts.push(first.allDay ? first.title : `erster um ${hm(first.start)} ${first.title}`);
         if (wTom) parts.push(wTom);
-        th = `<div class="lbl">Morgen · ${esc(wd)}</div><div class="line">${esc(parts.join(' · '))}</div>`;
+        th = `<div class="lblrow"><div class="lbl">Morgen · ${esc(wd)}</div>${canOpen ? chev(true) : ''}</div><div class="line">${esc(parts.join(' · '))}</div>`;
       }
-      const sig = html + '|' + th;
-      if (sig !== this._pSig) { this._pSig = sig; this.$.today.innerHTML = html; this.$.tomo.innerHTML = th; this.$.today.classList.toggle('tint', all.some((e) => e.color)); }
+      // „Morgen“ lässt sich antippen, wenn mehr zu sehen ist (Abends ab 5 Terminen, tagsüber ab einem)
+      const tappable = this._tomoOpen || (canOpen && (!evening || tomo.length > 4));
+      const sig = html + '|' + th + '|' + (this._tomoOpen ? 1 : 0) + tappable;
+      if (sig !== this._pSig) {
+        this._pSig = sig; this.$.today.innerHTML = html; this.$.tomo.innerHTML = th;
+        this.$.today.classList.toggle('tint', all.some((e) => e.color));
+        this.$.today.style.display = this._tomoOpen ? 'none' : '';
+        this.$.tomo.classList.toggle('open', !!this._tomoOpen);
+        this.$.tomo.classList.toggle('can', tappable);
+        this.$.tomo.setAttribute('role', tappable ? 'button' : 'group');
+        this.$.tomo.setAttribute('aria-expanded', this._tomoOpen ? 'true' : 'false');
+        this._tomoTappable = tappable;
+      }
+    }
+
+    _toggleTomo() {
+      if (!this._tomoTappable) return;
+      this._tomoOpen = !this._tomoOpen;
+      clearTimeout(this._tomoTimer);
+      if (this._tomoOpen) this._tomoTimer = setTimeout(() => { this._tomoOpen = false; this._renderPlan(); }, 60000);
+      this._renderPlan();
     }
 
     _renderButtons() {
