@@ -552,14 +552,18 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       const key = this._cfg.weather;
       if (this._subKey === key) return;
       this._subKey = key;
+      this._subAt = Date.now();
+      this._hourlyAt = 0;
       const sub = (type, cb) => {
         try {
           const p = hass.connection.subscribeMessage(cb, { type: 'weather/subscribe_forecast', forecast_type: type, entity_id: key });
-          Promise.resolve(p).catch(() => {});
+          // abgelehnt (z. B. Wetter-Entität beim Start von Home Assistant noch nicht da): der Wächter in _tick() abonniert neu
+          Promise.resolve(p).catch(() => { this._subFailed = true; });
           return p;
-        } catch (e) { return null; }
+        } catch (e) { this._subFailed = true; return null; }
       };
-      this._unsubH = sub('hourly', (m) => { this._hourly = (m && m.forecast) || []; this._renderHours(); this._renderWeather(); });
+      this._subFailed = false;
+      this._unsubH = sub('hourly', (m) => { this._hourlyAt = Date.now(); this._hourly = (m && m.forecast) || []; this._renderHours(); this._renderWeather(); });
       this._unsubD = sub('daily', (m) => { this._daily = (m && m.forecast) || []; this._renderPlan(); });
       this._loadCalendar();
     }
@@ -635,6 +639,26 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       }
       this._liveAt = 0;
       this._renderLive();
+      this._checkForecast();
+    }
+
+    /*
+     * Forecast watchdog. After a Home Assistant restart the websocket reconnects and re-sends the
+     * subscription while the weather entity may not exist yet; Core rejects it and nothing retries,
+     * so the card would show "Vorhersage wird geladen …" until the page is reloaded. Resubscribe if
+     * the subscription failed, delivered nothing within a minute, or went silent for three hours
+     * (met.no pushes about every hour). At most once a minute.
+     */
+    _checkForecast() {
+      if (!this._subKey || !this._hass || !this.isConnected) return;
+      const ts = Date.now();
+      const since = ts - (this._subAt || ts);
+      const stale = this._subFailed
+        || (!this._hourlyAt && since > 60 * 1000)
+        || (this._hourlyAt && ts - this._hourlyAt > 3 * 3600 * 1000);
+      if (!stale || since < 60 * 1000) return;
+      this._dropSubs();
+      this._subscribe();
     }
 
     _renderLive() {
