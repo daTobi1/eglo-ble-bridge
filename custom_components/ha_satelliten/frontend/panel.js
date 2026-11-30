@@ -209,11 +209,14 @@ class HaSatellitenPanel extends HTMLElement {
         <select class="colsel" aria-label="Farbe für ${esc(name(id))}"><option value="">keine Farbe</option>${PRESETS.map(([v, t]) => `<option value="${v}"${v === c ? ' selected' : ''}>${t}</option>`).join('')}<option value="custom"${c && !preset ? ' selected' : ''}>Eigene Farbe</option></select>
         <input type="color" class="colpick" aria-label="Farbwert für ${esc(name(id))}" value="${c || PRESETS[0][0]}"${c ? '' : ' disabled'}></div>`;
     };
-    const tasks = s.tasks || [], tnames = s.task_names || {};
-    const taskIds = [...tasks.filter((id) => this._hass.states[id]), ...ids('todo').filter((id) => !tasks.includes(id))];
-    const taskRow = (id) => `<div class="calrow taskrow" data-id="${esc(id)}"><label><input type="checkbox" class="task" value="${esc(id)}"${tasks.includes(id) ? ' checked' : ''}>${esc(name(id))}</label>
-        <input class="tname" aria-label="Name auf dem Reiter für ${esc(name(id))}" maxlength="40" placeholder="${esc(name(id))}" value="${esc(tnames[id] || '')}">
-        <button class="b mv" type="button" data-mv="-1" aria-label="nach oben">▲</button><button class="b mv" type="button" data-mv="1" aria-label="nach unten">▼</button></div>`;
+    /* Listen mit Haken, Namen und Reihenfolge – für Einkauf (kind „shop“) und Aufgaben (kind „task“) */
+    const listGroup = (kind, sel, names) => {
+      const order = [...sel.filter((id) => this._hass.states[id]), ...ids('todo').filter((id) => !sel.includes(id))];
+      return order.map((id) => `<div class="calrow taskrow" data-kind="${kind}" data-id="${esc(id)}"><label><input type="checkbox" class="${kind}" value="${esc(id)}"${sel.includes(id) ? ' checked' : ''}>${esc(name(id))}</label>
+        <input class="tname" aria-label="Name auf dem Reiter für ${esc(name(id))}" maxlength="40" placeholder="${esc(name(id))}" value="${esc(names[id] || '')}">
+        <button class="b mv" type="button" data-mv="-1" aria-label="nach oben">▲</button><button class="b mv" type="button" data-mv="1" aria-label="nach unten">▼</button></div>`).join('') || '<span class="muted">Keine Listen vorhanden.</span>';
+    };
+    const shopSel = (s.shopping && s.shopping.length) ? s.shopping : (s.todo ? [s.todo] : []);
     main.innerHTML = `
       <div class="card"><h2>Bildschirmschoner</h2>
         <p class="muted">Gilt für alle Satelliten. Einzelne Schoner-Karten können Werte in ihrer eigenen Konfiguration überschreiben.</p>
@@ -222,8 +225,8 @@ class HaSatellitenPanel extends HTMLElement {
           <label for="weather">Wetter</label>${sel('weather', 'weather', '(keins)')}
           <label for="forecast_hours">Stunden in der Vorhersage</label><input id="forecast_hours" type="number" min="1" max="24" value="${esc(s.forecast_hours)}">
           <label>Kalender und Farben</label><div class="cals">${ids('calendar').map(calRow).join('') || '<span class="muted">Keine Kalender vorhanden.</span>'}<span class="muted">Angehakte Kalender erscheinen auf dem Schoner und in der Monatsübersicht (keiner angehakt = alle). Termine werden mit der Farbe ihres Kalenders hinterlegt.</span></div>
-          <label for="todo">Einkaufsliste</label>${sel('todo', 'todo', '(keine)')}
-          <label>Aufgabenlisten (Knopf „Aufgaben“)</label><div class="cals"><div id="tasklist" class="cals">${taskIds.map(taskRow).join('') || '<span class="muted">Keine Listen vorhanden.</span>'}</div><span class="muted">Angehakte Listen (z. B. Google Tasks) erscheinen hinter dem Knopf „Aufgaben“, in dieser Reihenfolge und mit dem eingetragenen Namen (leer = Name aus Home Assistant). Keine angehakt = kein Knopf.</span></div>
+          <label>Einkaufslisten (Knopf „Einkauf“)</label><div class="cals"><div id="shoplist" class="cals">${listGroup('shop', shopSel, s.shopping_names || {})}</div><span class="muted">Angehakte Listen erscheinen als Reiter hinter dem Knopf „Einkauf“ (z. B. Einkauf und Drogerie), in dieser Reihenfolge; die Zahl am Knopf zählt alle zusammen.</span></div>
+          <label>Aufgabenlisten (Knopf „Aufgaben“)</label><div class="cals"><div id="tasklist" class="cals">${listGroup('task', s.tasks || [], s.task_names || {})}</div><span class="muted">Angehakte Listen (z. B. Google Tasks) erscheinen hinter dem Knopf „Aufgaben“, in dieser Reihenfolge und mit dem eingetragenen Namen (leer = Name aus Home Assistant). Keine angehakt = kein Knopf.</span></div>
           <label for="music_player">Musik-Knopf</label>${sel('music_player', 'media_player', '(kein Knopf)')}
           <label for="music_name">Name auf dem Musik-Knopf</label><input id="music_name" value="${esc(s.music_name)}">
           <label for="all_off_script">„Alles aus“-Knopf</label>${sel('all_off_script', 'script', '(kein Knopf)')}
@@ -245,14 +248,18 @@ class HaSatellitenPanel extends HTMLElement {
     });
     main.querySelector('#ssave').addEventListener('click', async () => {
       const v = (id) => main.querySelector('#' + id).value;
+      const names = (kind) => Object.fromEntries([...main.querySelectorAll(`.taskrow[data-kind="${kind}"]`)].map((r) => [r.dataset.id, r.querySelector('.tname').value.trim()]).filter(([, n]) => n));
       const changes = {
         idle_minutes: Number(v('idle_minutes')) || 5, weather: v('weather'), forecast_hours: Number(v('forecast_hours')) || 16,
         calendars: [...main.querySelectorAll('.cal:checked')].map((c) => c.value),
         calendar_colors: Object.fromEntries([...main.querySelectorAll('.calrow:not(.taskrow)')].filter((r) => r.querySelector('.colsel').value).map((r) => [r.dataset.id, r.querySelector('.colpick').value.toLowerCase()])),
-        todo: v('todo'), tasks: [...main.querySelectorAll('.task:checked')].map((c) => c.value),
-        task_names: Object.fromEntries([...main.querySelectorAll('.taskrow')].map((r) => [r.dataset.id, r.querySelector('.tname').value.trim()]).filter(([, n]) => n)), music_player: v('music_player'),
+        shopping: [...main.querySelectorAll('.shop:checked')].map((c) => c.value),
+        shopping_names: names('shop'),
+        tasks: [...main.querySelectorAll('.task:checked')].map((c) => c.value),
+        task_names: names('task'), music_player: v('music_player'),
         music_name: v('music_name').trim() || 'Musik', all_off_script: v('all_off_script'), stay_on: v('stay_on'), dim: main.querySelector('#dim').checked, start_saver: main.querySelector('#start_saver').checked,
       };
+      changes.todo = changes.shopping[0] || '';   // ältere Schoner-Versionen lesen nur „todo“
       try { this._settings = await saveSettings(this._hass, changes); this._note(main, 'Gespeichert. Die Schoner übernehmen es innerhalb von zwei Minuten.'); }
       catch (e) { this._note(main, 'Fehler: ' + (e.message || e), true); }
     });

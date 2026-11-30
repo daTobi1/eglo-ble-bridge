@@ -17,6 +17,8 @@ import { brightnessFor, currentDashboard, dashboardEntry, loadSatellites, loadSe
     todo: 'todo.einkaufsliste',
     tasks: [],
     task_names: {},
+    shopping: [],
+    shopping_names: {},
     music_player: '',
     music_name: 'Musik',
     all_off_script: '',
@@ -32,6 +34,8 @@ import { brightnessFor, currentDashboard, dashboardEntry, loadSatellites, loadSe
     if (Array.isArray(s.calendars) && s.calendars.length) o.calendars = s.calendars;
     if (Array.isArray(s.tasks)) o.tasks = s.tasks;
     if (s.task_names && typeof s.task_names === 'object') o.task_names = s.task_names;
+    if (Array.isArray(s.shopping)) o.shopping = s.shopping;
+    if (s.shopping_names && typeof s.shopping_names === 'object') o.shopping_names = s.shopping_names;
     if (s.calendar_colors && Object.keys(s.calendar_colors).length) o.calendar_colors = s.calendar_colors;
     if (s.forecast_hours) o.hours = s.forecast_hours;
     const d = dashboardEntry(s, currentDashboard());
@@ -462,7 +466,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       this.$.tomo.addEventListener('click', stop(() => this._toggleTomo()));
       this.$.tabs.addEventListener('click', stop((e) => {
         const b = e.target.closest ? e.target.closest('.tab') : null;
-        if (b) { this._taskList = b.dataset.id; this._loadSheet(); }
+        if (b) { if (this._sheetMode === 'tasks') this._taskList = b.dataset.id; else this._shopList = b.dataset.id; this._armSheet(); this._loadSheet(); }
       }));
       this.$.sheetx.addEventListener('click', stop(() => this._closeSheet()));
       this.$.bmusic.addEventListener('click', stop(() => this._toggleMusic()));
@@ -819,8 +823,9 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
 
     _renderButtons() {
       const st = this._hass.states;
-      const todo = st[this._cfg.todo];
-      this.$.shopn.textContent = todo && !isNaN(Number(todo.state)) ? todo.state : '–';
+      const shops = this._shopLists();
+      const counts = shops.map((id) => Number(st[id].state)).filter((n) => !isNaN(n));
+      this.$.shopn.textContent = counts.length ? counts.reduce((a, n) => a + n, 0) : '–';
       const mp = st[this._cfg.music_player];
       const s = mp ? mp.state : 'unavailable';
       const playing = s === 'playing';
@@ -997,8 +1002,18 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
     }
 
     /* Die Klappliste zeigt entweder die Einkaufsliste oder eine der Aufgabenlisten (Google Tasks u. a.). */
-    _sheetEntity() { return this._sheetMode === 'tasks' ? this._taskList : this._cfg.todo; }
-    _openSheet() { this._sheetMode = 'shop'; this._loadSheet(); }
+    _sheetEntity() { return this._sheetMode === 'tasks' ? this._taskList : this._shopList; }
+    /* Einkaufslisten in Reiter-Reihenfolge: Einstellung „shopping“, sonst die eine Liste „todo“. */
+    _shopLists() {
+      const want = (this._cfg.shopping && this._cfg.shopping.length) ? this._cfg.shopping : [this._cfg.todo];
+      return want.filter((id) => id && this._hass && this._hass.states[id]);
+    }
+    _openSheet() {
+      const lists = this._shopLists();
+      if (!lists.includes(this._shopList)) this._shopList = lists[0];
+      this._sheetMode = 'shop';
+      this._loadSheet();
+    }
     _openTasks() {
       const lists = (this._cfg.tasks || []).filter((id) => this._hass.states[id]);
       if (!lists.length) return;
@@ -1010,7 +1025,7 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
       const tasks = this._sheetMode === 'tasks';
       this.$.sheet.classList.add('open');
       this._armSheet();
-      this.$.sheett.textContent = tasks ? 'Aufgaben' : 'Einkaufsliste';
+      this.$.sheett.textContent = tasks ? 'Aufgaben' : (this._shopLists().length > 1 ? 'Einkauf' : 'Einkaufsliste');
       this.$.items.classList.toggle('scroll', tasks);
       this._renderTabs();
       this.$.items.innerHTML = '';
@@ -1026,12 +1041,13 @@ button:focus-visible{outline:2px solid #ffcf70;outline-offset:3px}
     }
     _renderTabs() {
       const tasks = this._sheetMode === 'tasks';
-      const lists = tasks ? (this._cfg.tasks || []).filter((id) => this._hass.states[id]) : [];
+      const lists = tasks ? (this._cfg.tasks || []).filter((id) => this._hass.states[id]) : this._shopLists();
+      const cur = tasks ? this._taskList : this._shopList, names = (tasks ? this._cfg.task_names : this._cfg.shopping_names) || {};
       this.$.tabs.style.display = lists.length > 1 ? '' : 'none';
       this.$.tabs.innerHTML = lists.length > 1 ? lists.map((id) => {
         const st = this._hass.states[id];
         const n = st && !isNaN(Number(st.state)) ? ` ${st.state}` : '';
-        return `<button class="tab${id === this._taskList ? ' on' : ''}" type="button" data-id="${esc(id)}">${esc((this._cfg.task_names || {})[id] || listName(st))}${n}</button>`;
+        return `<button class="tab${id === cur ? ' on' : ''}" type="button" data-id="${esc(id)}">${esc(names[id] || listName(st))}${n}</button>`;
       }).join('') : '';
     }
     _armSheet() { clearTimeout(this._sheetTimer); this._sheetTimer = setTimeout(() => this._closeSheet(), this._sheetMode === 'tasks' ? 60000 : 30000); }
