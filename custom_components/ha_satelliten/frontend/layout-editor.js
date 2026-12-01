@@ -728,6 +728,8 @@ import { getHass, loadSettings } from './shared.js';
     guideX.style.display = guideY.style.display = 'none';
   };
   window.addEventListener('pointercancel', endDrag, true);
+  // Loslassen außerhalb des Plans (über der Leiste, neben der Karte) beendet das Ziehen ebenfalls
+  window.addEventListener('pointerup', endDrag, true);
   window.addEventListener('scroll', () => { if (st) { drawSel(); highlight(null); } }, true);
   window.addEventListener('resize', () => { if (st) drawSel(); });
 

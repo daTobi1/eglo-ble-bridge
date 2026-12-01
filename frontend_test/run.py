@@ -71,6 +71,15 @@ async def main():
         await pg.locator('.gl-bar button', has_text='Format übertragen').click()
         await labels.nth(1).click(); await pg.wait_for_timeout(200)
         assert await labels.nth(1).evaluate("e => getComputedStyle(e).fontWeight") == '700'
+        # Loslassen außerhalb des Plans (über der Leiste) beendet das Ziehen
+        lb = await labels.nth(1).bounding_box(); bb = await pg.locator('.gl-bar').bounding_box()
+        await pg.mouse.move(lb['x'] + lb['width']/2, lb['y'] + lb['height']/2); await pg.mouse.down()
+        await pg.mouse.move(lb['x'] + 40, lb['y'] + 30, steps=4)
+        await pg.mouse.move(bb['x'] + 20, bb['y'] + 10, steps=4); await pg.mouse.up()
+        pos = await labels.nth(1).evaluate("e => e.style.left + ' ' + e.style.top")
+        await pg.mouse.move(100, 100, steps=4); await pg.wait_for_timeout(100)
+        assert await labels.nth(1).evaluate("e => e.style.left + ' ' + e.style.top") == pos, 'zieht nach dem Loslassen weiter'
+        await pg.keyboard.press('Control+z'); await pg.wait_for_timeout(100)
         await pg.locator('.gl-bar button', has_text='Speichern').click(); await pg.wait_for_timeout(600)
         saved = await pg.evaluate("hass.lovelace['grundriss-test'].views[1].cards[0].elements")
         print('layout gespeichert', json.dumps(saved))
