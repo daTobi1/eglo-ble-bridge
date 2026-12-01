@@ -16,6 +16,50 @@ const host = document.getElementById('host');
 let el;
 if (what === 'panel') { await import('/ha/panel.js'); el = document.createElement('ha-satelliten-panel'); host.style.width = '1100px'; host.style.height = '900px'; }
 else if (what === 'hell') { el = document.createElement('satelliten-helligkeit-card'); el.setConfig({ satellites: ['tablet_k', 'pi_flur'] }); }
+else if (what === 'layout') {
+  // nachgebildete picture-elements-Karte von HA für den Layout-Editor
+  history.replaceState(null, '', '/grundriss-test/plan' + location.search);
+  const css = '.element{position:absolute;transform:translate(-50%,-50%)}';
+  class El extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: 'open' }); }
+    setConfig(c) { this._config = c; this.render(); }
+    set hass(h) { this._hass = h; this.render(); }
+    render() {
+      const c = this._config, h = this._hass; if (!c || !h) return;
+      if (this.localName === 'hui-state-icon-element') { const i = document.createElement('ha-icon'); i.icon = c.icon || 'mdi:lightbulb'; this.shadowRoot.replaceChildren(i); }
+      else this.shadowRoot.innerHTML = `<div style="white-space:nowrap">${h.formatEntityState(h.states[c.entity])}</div>`;
+    }
+  }
+  customElements.define('hui-state-label-element', class extends El {});
+  customElements.define('hui-state-icon-element', class extends El {});
+  customElements.define('hui-conditional-element', class extends HTMLElement { setConfig(c) { this._config = c; } set hass(h) {} });
+  customElements.define('hui-picture-elements-card', class extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: 'open' }); }
+    setConfig(c) {
+      this._config = c;
+      this.shadowRoot.innerHTML = `<style>${css}</style><div id="root" style="position:relative"><img src="${c.image}" style="display:block;width:100%"></div>`;
+      const root = this.shadowRoot.getElementById('root');
+      c.elements.forEach(ec => {
+        const e = document.createElement(`hui-${ec.type}-element`);
+        e.className = 'element';
+        Object.entries(ec.style || {}).forEach(([k, v]) => e.style.setProperty(k, v));
+        e.setConfig(ec); e.hass = hass;
+        root.append(e);
+      });
+    }
+    set hass(h) { this.shadowRoot.querySelectorAll('.element').forEach(e => { e.hass = h; }); }
+  });
+  const box = { color: '#e6e9f5', 'font-size': '12px', background: 'rgba(17,19,26,.75)', padding: '1px 6px', 'border-radius': '10px' };
+  hass.lovelace['grundriss-test'].views.push({ path: 'plan', cards: [{ type: 'picture-elements', image: 'plan.svg', elements: [
+    { type: 'state-label', entity: 'sensor.temp_wz', style: { left: '20%', top: '30%', ...box } },
+    { type: 'state-label', entity: 'light.kueche', style: { left: '50%', top: '33%', ...box } },
+    { type: 'state-icon', entity: 'switch.kaffee', icon: 'mdi:coffee', style: { left: '70%', top: '60%' } },
+    { type: 'conditional', conditions: [], elements: [{ type: 'state-icon', entity: 'switch.kaffee', icon: 'mdi:coffee', style: { left: '70%', top: '60%', '--state-switch-on-color': '#f00' } }] },
+  ] }] });
+  el = document.createElement('hui-picture-elements-card');
+  el.setConfig(JSON.parse(JSON.stringify(hass.lovelace['grundriss-test'].views[1].cards[0])));
+  window.FAKE_ICONS = true;
+}
 else if (what === 'schoner') { history.replaceState(null, '', '/grundriss-test/schoner' + location.search); el = document.createElement('satelliten-schoner-card'); el.setConfig({}); }
 else { history.replaceState(null, '', '/grundriss-test/grundriss' + location.search); el = document.createElement('satelliten-grundriss-card'); el.setConfig(JSON.parse(JSON.stringify(hass.lovelace['grundriss-test'].views[0].cards[0]))); }
 host.append(el);

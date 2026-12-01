@@ -33,6 +33,55 @@ async def main():
         saved = await pg.evaluate("hass.lovelace['grundriss-test'].views[0].cards[0].elements")
         print('saved', json.dumps(saved))
         assert saved[2] == {'entity': 'switch.kaffee', 'x': 50, 'y': 40}, saved
+        # --- Layout-Editor: Formatieren wie in Word, Symbol wählen, Ausrichten, Rückgängig, Speichern
+        await pg.goto(B + '/x?w=layout&layout'); await pg.wait_for_function('window.ready')
+        await pg.wait_for_function("document.querySelector('.gl-bar') && getComputedStyle(document.querySelector('.gl-bar')).display === 'flex'", timeout=8000)
+        labels = pg.locator('hui-state-label-element'); icon = pg.locator('hui-state-icon-element')
+        await labels.nth(0).click(); await pg.wait_for_timeout(200)
+        assert await pg.locator('.gl-bar .gl-row').nth(1).is_visible()
+        await pg.locator('.gl-bar input[title^="Schriftgröße"]').fill('16'); await pg.locator('.gl-bar input[title^="Schriftgröße"]').dispatch_event('change')
+        await pg.locator('.gl-bar button[title^="Fett"]').click()
+        await pg.locator('.gl-bar button[title^="Rechtsbündig"]').click()
+        await pg.locator('.gl-bar select[title="Schriftart"]').select_option(label='Georgia')
+        await pg.wait_for_timeout(200)
+        cs = await labels.nth(0).evaluate("e => { const c = getComputedStyle(e); return [c.fontSize, c.fontWeight, c.textAlign, e.style.width, c.fontFamily]; }")
+        print('format', cs); assert cs[0] == '16px' and cs[1] == '700' and cs[2] == 'right' and cs[3].endswith('px') and 'Georgia' in cs[4], cs
+        # zweites Element dazu wählen, oben bündig ausrichten
+        await labels.nth(1).click(modifiers=['Shift']); await pg.wait_for_timeout(150)
+        assert await pg.locator('.gl-bar .gl-row').nth(3).is_visible()
+        await pg.locator('.gl-bar button[title="Obere Kanten bündig"]').click(); await pg.wait_for_timeout(200)
+        tops = await labels.evaluate_all("els => els.map(e => Math.round(e.getBoundingClientRect().top))")
+        print('oben', tops); assert tops[0] == tops[1], tops
+        # Rückgängig nimmt das Ausrichten zurück
+        await pg.locator('.gl-bar button[title="Strg+Z"]').click(); await pg.wait_for_timeout(200)
+        assert await labels.nth(1).evaluate("e => e.style.top") == '33%'
+        await pg.locator('.gl-bar button[title="Obere Kanten bündig"]').click(); await pg.wait_for_timeout(200)
+        # Symbol: wählen, Größe, Hintergrund
+        await icon.first.click(); await pg.wait_for_timeout(150)
+        await pg.locator('.gl-bar button[title="Symbol wählen"]').click(); await pg.wait_for_timeout(300)
+        await pg.locator('.gl-ico input').fill('ventilator'); await pg.wait_for_timeout(300)
+        await pg.locator('.gl-ico .g button[title="mdi:fan"]').click(); await pg.wait_for_timeout(200)
+        assert await icon.first.evaluate("e => e._config.icon") == 'mdi:fan'
+        await pg.locator('.gl-bar input[title^="Symbolgröße"]').fill('32'); await pg.locator('.gl-bar input[title^="Symbolgröße"]').dispatch_event('input')
+        await pg.locator('.gl-bar input[title^="Hintergrundfarbe"]').evaluate("e => { e.value = '#336699'; e.dispatchEvent(new Event('input')); }")
+        await pg.wait_for_timeout(200)
+        await pg.screenshot(path='shots/layout-editor.png')
+        # Format übertragen: vom ersten Wert auf den zweiten
+        await labels.nth(0).click(); await pg.wait_for_timeout(100)
+        await pg.locator('.gl-bar button', has_text='Format übertragen').click()
+        await labels.nth(1).click(); await pg.wait_for_timeout(200)
+        assert await labels.nth(1).evaluate("e => getComputedStyle(e).fontWeight") == '700'
+        await pg.locator('.gl-bar button', has_text='Speichern').click(); await pg.wait_for_timeout(600)
+        saved = await pg.evaluate("hass.lovelace['grundriss-test'].views[1].cards[0].elements")
+        print('layout gespeichert', json.dumps(saved))
+        e0, e1, ic, cond = saved
+        assert e0['style']['font-size'] == '16px' and e0['style']['font-weight'] == 'bold' and e0['style']['text-align'] == 'right', e0
+        assert e0['style']['font-family'].startswith('Georgia') and e0['style']['width'].endswith('px') and e0['style']['padding'] == '1px 6px', e0
+        assert e1['style']['font-weight'] == 'bold' and e1['style']['text-align'] == 'right' and e1['style']['top'] != '33%', e1
+        assert ic['icon'] == 'mdi:fan' and ic['style']['--mdc-icon-size'] == '32px' and ic['style']['background'] == 'rgba(51,102,153,1)', ic
+        c = cond['elements'][0]
+        assert c['icon'] == 'mdi:fan' and c['style']['--state-switch-on-color'] == '#f00' and c['style']['--mdc-icon-size'] == '32px', c
+        await pg.wait_for_timeout(1500)
         # --- Helligkeit
         await pg.goto(B + '/x?w=hell&lux=40'); await pg.wait_for_function('window.ready'); await pg.wait_for_timeout(800)
         await pg.screenshot(path='shots/helligkeit.png', full_page=True)
