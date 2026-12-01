@@ -43,7 +43,21 @@ import { getHass, loadSettings } from './shared.js';
   const ICON_COLOR_KEYS = ['--state-icon-color', '--state-active-color', '--state-inactive-color'];
   const FMT_KEYS = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'text-align', 'color',
     'background', 'padding', 'border-radius', 'border', 'box-shadow', 'width', 'box-sizing', 'opacity', '--mdc-icon-size', ...ICON_COLOR_KEYS];
-  const iconColorKeys = el => { const d = domainOf(el); return d ? [...ICON_COLOR_KEYS, `--state-${d}-active-color`, `--state-${d}-inactive-color`] : ICON_COLOR_KEYS; };
+  // Symbolfarbe: reine Symbole (type: icon) nehmen die Schriftfarbe, Zustandssymbole die Zustandsfarben von HA
+  // (--state-<domain>[-<device_class>]-<zustand>-color, dann -active/-inactive, dann allgemein)
+  const iconColorKeys = el => {
+    const c = el._config || {};
+    if (c.type === 'icon') return ['color'];
+    const d = domainOf(el);
+    if (!d) return ICON_COLOR_KEYS;
+    const h = hass();
+    const so = h && h.states[c.entity];
+    const dc = so && so.attributes.device_class;
+    const states = [...new Set(['on', 'off', so && so.state].filter(Boolean))];
+    const keys = [...ICON_COLOR_KEYS, `--state-${d}-active-color`, `--state-${d}-inactive-color`];
+    states.forEach(x => { keys.push(`--state-${d}-${x}-color`); if (dc) keys.push(`--state-${d}-${dc}-${x}-color`); });
+    return keys;
+  };
 
   const planCard = () => deep(document, 'hui-picture-elements-card')
     .filter(c => { const cf = c._config || c.config; return cf && typeof cf.image === 'string' && c.getBoundingClientRect().width > 0; })
@@ -231,12 +245,13 @@ import { getHass, loadSettings } from './shared.js';
 
   // Symbolauswahl
   const ico = mk('div', { className: 'gl-ico' });
+  const icoStd = btn('Standard', () => { pickIcon(''); }, 'Symbol des Geräts verwenden');
   const icoQ = mk('input', { placeholder: 'Symbol suchen, z. B. thermometer, lampe, water …' });
   const icoGrid = mk('div', { className: 'g' });
   const icoCur = mk('span');
   icoCur.style.opacity = '.75';
   ico.append(icoQ, icoGrid, mk('div', { className: 'f' }, icoCur,
-    mk('span', {}, btn('Standard', () => { pickIcon(''); }, 'Symbol des Geräts verwenden'), ' ', btn('Schließen', () => { ico.style.display = 'none'; }))));
+    mk('span', {}, icoStd, ' ', btn('Schließen', () => { ico.style.display = 'none'; }))));
   let iconList = null;
   const loadIcons = async () => {
     if (iconList) return iconList;
@@ -266,6 +281,7 @@ import { getHass, loadSettings } from './shared.js';
   icoQ.onkeydown = e => { if (e.key === 'Enter' && /^mdi:[a-z0-9-]+$/.test(icoQ.value.trim())) pickIcon(icoQ.value.trim()); };
   const openIconPicker = () => {
     const icons = st && st.sel.filter(isIcon);
+    icoStd.disabled = !!icons && icons.every(e => (e._config || {}).type === 'icon');
     if (!icons || !icons.length) { setInfo('Erst ein Symbol im Plan anklicken.'); return; }
     const r = icoBtn.getBoundingClientRect();
     Object.assign(ico.style, { display: 'block', left: Math.min(innerWidth - 350, r.left) + 'px', top: Math.min(innerHeight - 340, r.bottom + 6) + 'px' });
@@ -429,7 +445,7 @@ import { getHass, loadSettings } from './shared.js';
     if (icon) {
       icoPrev.icon = curIcon(icon) || 'mdi:shape-outline';
       icoSize.value = parseFloat(getS(icon, '--mdc-icon-size')) || parseFloat(getComputedStyle(icon).getPropertyValue('--mdc-icon-size')) || 24;
-      const ic = rgba(getS(icon, '--state-icon-color'));
+      const ic = rgba(getS(icon, iconColorKeys(icon)[0]) || (icon._config.type === 'icon' ? getComputedStyle(icon).color : ''));
       if (ic) icoColor.value = hex(ic);
     }
     painter.classList.toggle('on', !!st.painter);
@@ -469,7 +485,7 @@ import { getHass, loadSettings } from './shared.js';
       const keys = new Set([...Object.keys(src.fmt), ...iconColorKeys(el)]);
       keys.forEach(k => {
         let v = src.fmt[k] || '';
-        if (k.startsWith('--state-') && !ICON_COLOR_KEYS.includes(k)) v = src.fmt['--state-icon-color'] || '';
+        if (k.startsWith('--state-') && !(k in src.fmt)) v = src.fmt['--state-icon-color'] || '';
         setS(el, k, v, ops);
       });
       if (src.icon !== null && isIcon(el)) setIcon(el, src.icon, ops);
@@ -510,7 +526,7 @@ import { getHass, loadSettings } from './shared.js';
   });
   const pickIcon = v => {
     const ops = [];
-    st.sel.filter(isIcon).forEach(el => setIcon(el, v, ops));
+    st.sel.filter(isIcon).forEach(el => { if (v || el._config.type !== 'icon') setIcon(el, v, ops); });
     pushHist(ops);
     ico.style.display = 'none';
     requestAnimationFrame(refresh);
